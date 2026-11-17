@@ -1,0 +1,38 @@
+{
+  "chainId": 130,
+  "poolManager": "0x1f98400000000000000000000000000000000004",
+  "poolId": "0x3258f413c7a88cda2fa8709a589d221a80f6574f63df5a5b6774485d8acc39d9",
+  "poolKey": {
+    "currency0": "0x0000000000000000000000000000000000000000",
+    "currency1": "0x078d782b760474a361dda0af3839290b0ef57ad6",
+    "fee": 500,
+    "tickSpacing": 10,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  "event": "Swap(bytes32 indexed id,address indexed sender,int128 amount0,int128 amount1,uint160 sqrtPriceX96,uint128 liquidity,int24 tick,uint24 fee)",
+  "fromBlock": 63592198,
+  "toBlock": 64196998,
+  "fromTimestamp": 1794340557,
+  "toTimestamp": 1794945357,
+  "rpc": "https://mainnet.unichain.org",
+  "rows": 76802,
+  "csv": "3258f413-63592198-64196998.csv",
+  "csvBytes": 16797981,
+  "csvSha256": "c623ea9b2daf228c015c2c56fffe26fe2c0bbb4bea26599b274fa4d81a1a65fe",
+  "gzipped": false,
+  "columns": [
+    "block_number",
+    "block_timestamp",
+    "tx_hash",
+    "tx_index",
+    "log_index",
+    "sender",
+    "amount0",
+    "amount1",
+    "sqrt_price_x96",
+    "liquidity",
+    "tick",
+    "fee"
+  ],
+  "notes": "sorted by (block_number, log_index); amounts are signed raw units from the swapper's view (negative = paid into pool) per v4 Swap; currency0 = native ETH (18 dp), currency1 = USDC (6 dp); fee is in hundredths of a bip"
+}

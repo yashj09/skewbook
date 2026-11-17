@@ -1,0 +1,101 @@
+{
+  "chainId": 130,
+  "poolManager": "0x1f98400000000000000000000000000000000004",
+  "fromBlock": 63592198,
+  "toBlock": 64196998,
+  "totalSwaps": 481425,
+  "poolsWithSwaps": 248,
+  "ethUsdcCandidates": [
+    {
+      "id": "0x3258f413c7a88cda2fa8709a589d221a80f6574f63df5a5b6774485d8acc39d9",
+      "swaps": 76802,
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x078d782b760474a361dda0af3839290b0ef57ad6",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "id": "0x9bdd72519ad7e2b5f0d5441d7af389771cc04a8406cd577fac0c68a8b6b396bd",
+      "swaps": 7461,
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x078d782b760474a361dda0af3839290b0ef57ad6",
+        "fee": 100,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "id": "0x25939956ef14a098d95051d86c75890cfd623a9eeba055e46d8dd9135980b37c",
+      "swaps": 4951,
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x078d782b760474a361dda0af3839290b0ef57ad6",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "id": "0x2289791ab3c4a90c741427c52ea9411ba13bf8184c0b7bae4fea26262f400357",
+      "swaps": 1914,
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x078d782b760474a361dda0af3839290b0ef57ad6",
+        "fee": 8388608,
+        "tickSpacing": 10,
+        "hooks": "0x2016c0e4f8bb1d6fea777dc791be919e2eda40c0"
+      }
+    },
+    {
+      "id": "0x20947aa58635c1073943adb739ee56de8bc68376791dc3a2ca7e9ff2a75d90a0",
+      "swaps": 109,
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x078d782b760474a361dda0af3839290b0ef57ad6",
+        "fee": 10000,
+        "tickSpacing": 200,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "id": "0x30f2f862b1136a61c28aa2fd523be6dd020b00e80cf0612b1056fa14bcd324e1",
+      "swaps": 0,
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x078d782b760474a361dda0af3839290b0ef57ad6",
+        "fee": 5,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "id": "0x64153460588e539e1e86798865fb00932e1b1cdceb6ffee7e5126e4383a25901",
+      "swaps": 0,
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x078d782b760474a361dda0af3839290b0ef57ad6",
+        "fee": 1,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "id": "0x8c8f517b1d8c0cd0aab55407c118a2059ad9a75633c4a117778b9c7599c4ae78",
+      "swaps": 0,
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0x078d782b760474a361dda0af3839290b0ef57ad6",
+        "fee": 50,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    }
+  ],
+  "unresolvedTopPools": [],
+  "swapsOfLastResolvedRank": 764,
+  "note": "keys resolved for the top 40 pools by swap count via PositionManager.poolKeys, plus hookless ETH/USDC ids at common fee tiers; any other ETH/USDC pool has at most swapsOfLastResolvedRank swaps in the window"
+}
