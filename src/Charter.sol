@@ -361,7 +361,7 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         //            MandateLib.checkSwapLeg(m, price, swap.zeroForOne, paid, received)
         //         3. _range = (tickLower, tickUpper)
         //            _modifyPosition(+LiquidityAmounts.getLiquidityForAmounts(spot, range, idle claims + open deltas))
-        //         4. _clear(currency, address(this), address(this)) for each: no ERC-20 moves, only claims
+        //         4. _settleClaims(currency) for each: no ERC-20 moves, only claims
         // TODO: _epoch.rebalances++; _lastRebalanceAt = block.timestamp; emit Rebalanced
         revert NotImplemented();
     }
@@ -441,7 +441,7 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     /// @inheritdoc ICharter
     function pullToIdle() external onlyGuardian nonReentrant {
         // TODO: if the position has liquidity, one unlock (Op.PullToIdle): _modifyPosition(-all), then
-        //       _clear(currency, address(this), address(this)) for each
+        //       _settleClaims(currency) for each
         // TODO: emit PulledToIdle. A second call finds no liquidity and does nothing.
         revert NotImplemented();
     }
