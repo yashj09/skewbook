@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import {NotImplemented} from "../NotImplemented.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
+import {SafeCast} from "@uniswap/v4-core/src/libraries/SafeCast.sol";
+
 import {OraclePrice} from "./OraclePrice.sol";
+import {Valuation} from "./Valuation.sol";
 
 /// @notice What the curator is paid and how much capacity a record earns. Part of the mandate, and copied
 /// whole into each epoch when it opens, so a mandate change never reprices a live epoch.
@@ -74,7 +78,7 @@ struct EpochClose {
 
 struct Settlement {
     EpochRecord record;
-    /// Minted to the epoch's curator. Dilutes so that the minted shares are worth `record.feePaid`.
+    /// Minted to the epoch's curator. Dilutes so that the minted shares are worth at most `record.feePaid`.
     uint256 feeShares;
     /// The curator's mark after this epoch.
     uint256 highWaterMark;
@@ -85,19 +89,38 @@ struct Settlement {
 library ParLite {
     uint256 internal constant WAD = 1e18;
 
-    /// @dev The fee rate is `epoch.pay.perfFeeBps`, never the live mandate's.
-    function settle(EpochState memory epoch, EpochClose memory close) internal pure returns (Settlement memory) {
-        // TODO: hodlEnd = Valuation.quote(hodl.amount0, hodl.amount1, close.price) * close.supply / hodl.shares
-        // TODO: alpha = int(close.nav) - int(hodlEnd)
-        // TODO: navPerShare = nav * WAD / supply; hodlPerShare = hodlEnd * WAD / supply
-        // TODO: hurdle = max(close.highWaterMark, hodlPerShare)
-        // TODO: feePerShare = navPerShare > hurdle ? (navPerShare - hurdle) * epoch.pay.perfFeeBps / 10_000 : 0
-        // TODO: feePaid = feePerShare * supply / WAD; feeShares = supply * feePerShare / (navPerShare - feePerShare)
-        // TODO: highWaterMark = feeShares > 0 ? navPerShare - feePerShare : close.highWaterMark
-        //       Gains the LPs were never charged for are not a level the curator must re-earn.
-        // TODO: drawdown = navPerShare < close.highWaterMark ? (hwm - navPerShare) * 10_000 / hwm : 0
-        // TODO: fees = Valuation.quote(epoch.fees0, epoch.fees1, close.price)
-        revert NotImplemented();
+    /// @dev The fee rate is `epoch.pay.perfFeeBps`, never the live mandate's. NAV and HODL both go through
+    /// `Valuation.quote` and both round down, so a basket nobody touched scores alpha == 0 exactly. Every
+    /// other rounding goes against the curator: NAV per share down, the HODL hurdle up, the fee and its
+    /// shares down.
+    function settle(EpochState memory epoch, EpochClose memory close) internal pure returns (Settlement memory s) {
+        uint256 hodlValue = Valuation.quote(epoch.hodl.amount0, epoch.hodl.amount1, close.price);
+        s.record.navEnd = close.nav;
+        s.record.hodlEnd = FullMath.mulDiv(hodlValue, close.supply, epoch.hodl.shares);
+        s.record.alpha = SafeCast.toInt256(close.nav) - SafeCast.toInt256(s.record.hodlEnd);
+        s.record.fees = Valuation.quote(epoch.fees0, epoch.fees1, close.price);
+
+        uint256 navPerShare = FullMath.mulDiv(close.nav, WAD, close.supply);
+        uint256 hurdle = Math.max(close.highWaterMark, FullMath.mulDivRoundingUp(hodlValue, WAD, epoch.hodl.shares));
+        uint256 feePerShare = navPerShare > hurdle ? (navPerShare - hurdle) * epoch.pay.perfFeeBps / 10_000 : 0;
+        uint256 feePaid = FullMath.mulDiv(feePerShare, close.supply, WAD);
+        // feePerShare == navPerShare only at a 100% fee over a zero hurdle, where no share count is worth
+        // the whole vault to the curator: nothing is minted rather than dividing by zero. Shares are sized
+        // off NAV itself, not the floored NAV per share, so they are worth at most `feePaid`.
+        if (feePaid > 0 && feePerShare < navPerShare) {
+            s.feeShares = FullMath.mulDiv(feePaid, close.supply, close.nav - feePaid);
+        }
+        if (s.feeShares > 0) {
+            s.record.feePaid = feePaid;
+            // Gains the LPs were never charged for are not a level the curator must re-earn.
+            s.highWaterMark = navPerShare - feePerShare;
+        } else {
+            s.highWaterMark = close.highWaterMark;
+        }
+
+        if (navPerShare < close.highWaterMark) {
+            s.record.drawdown = uint16((close.highWaterMark - navPerShare) * 10_000 / close.highWaterMark);
+        }
     }
 
     /// @notice Deposit ceiling on NAV. Rises one step per epoch with alpha >= 0; a negative epoch adds nothing.
