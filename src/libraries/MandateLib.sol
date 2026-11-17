@@ -2,10 +2,14 @@
 pragma solidity ^0.8.26;
 
 import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
+import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
+import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
+import {LPFeeLibrary} from "@uniswap/v4-core/src/libraries/LPFeeLibrary.sol";
+import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 
-import {NotImplemented} from "../NotImplemented.sol";
 import {OraclePrice} from "./OraclePrice.sol";
 import {PayTerms} from "./ParLite.sol";
+import {Valuation} from "./Valuation.sol";
 
 /// @notice The one external pool the rebalance swap leg may trade on. Same pair as the Charter pool.
 /// @dev Part of the mandate so LPs opt into the venue and the curator cannot route through a pool of
@@ -60,6 +64,9 @@ struct RebalanceSnapshot {
 /// @notice Every mandate rule as a pure function. The hook gathers observations and applies effects;
 /// whether an action is allowed is decided here and nowhere else.
 library MandateLib {
+    using Hooks for IHooks;
+    using LPFeeLibrary for uint24;
+
     error InvalidMandate();
     error Cooldown(uint48 readyAt);
     error Budget(uint16 used, uint16 budget);
@@ -75,33 +82,68 @@ library MandateLib {
     /// budget, epoch length or oracle age and crossed widths, any of which would brick deposits,
     /// settlement or rebalancing.
     function validate(Mandate memory m, int24 tickSpacing) internal pure {
-        // TODO: curator != 0; pay.perfFeeBps <= 10_000; epochLength > 0; rebalanceBudget >= 1; oracleMaxAge > 0
-        // TODO: 0 < minWidth <= maxWidth, both multiples of tickSpacing; maxLossBps <= 10_000
-        // TODO: venue.tickSpacing == 0 (swapless) or a legal v4 fee/spacing pair
-        revert NotImplemented();
+        bool valid = m.curator != address(0) && m.pay.perfFeeBps <= 10_000 && m.epochLength > 0
+            && m.rebalanceBudget >= 1 && m.oracleMaxAge > 0 && m.minWidth > 0 && m.minWidth <= m.maxWidth
+            && m.minWidth % tickSpacing == 0 && m.maxWidth % tickSpacing == 0 && m.maxLossBps <= 10_000
+            && (m.venue.tickSpacing == 0 || _isLegalPool(m.venue));
+        if (!valid) revert InvalidMandate();
+    }
+
+    /// @dev The checks `PoolManager.initialize` makes on a key's fee, spacing and hooks, so a venue that
+    /// could never exist is refused when the mandate is written, not at the first swap.
+    function _isLegalPool(SwapVenue memory v) private pure returns (bool) {
+        return v.tickSpacing >= TickMath.MIN_TICK_SPACING && v.tickSpacing <= TickMath.MAX_TICK_SPACING
+            && (v.fee.isDynamicFee() || v.fee.isValid()) && v.hooks.isValidHookAddress(v.fee);
     }
 
     /// @notice True when `next` gives the curator no power `current` did not, field by field.
     /// @dev The guardian's whole authority. A field added to `Mandate` must be added here, or the
     /// guardian can change it freely: compare all fields explicitly, no default branch.
+    /// The venue may only stay as it is or become swapless: any other venue is a different counterparty.
     function tightens(Mandate memory current, Mandate memory next) internal pure returns (bool) {
-        // TODO: equal: curator, epochLength, venue
-        // TODO: next <= current: pay.perfFeeBps, pay.aumCapBase, pay.aumCapStep, rebalanceBudget, maxDeviation,
-        //       intraBlockDelta, maxWidth, maxLossBps, oracleMaxAge
-        // TODO: next >= current: cooldown, minWidth
-        revert NotImplemented();
+        return next.curator == current.curator && next.epochLength == current.epochLength
+            && (next.venue.tickSpacing == 0 || _sameVenue(current.venue, next.venue))
+            && next.pay.perfFeeBps <= current.pay.perfFeeBps && next.pay.aumCapBase <= current.pay.aumCapBase
+            && next.pay.aumCapStep <= current.pay.aumCapStep && next.rebalanceBudget <= current.rebalanceBudget
+            && next.cooldown >= current.cooldown && next.maxDeviation <= current.maxDeviation
+            && next.intraBlockDelta <= current.intraBlockDelta && next.minWidth >= current.minWidth
+            && next.maxWidth <= current.maxWidth && next.maxLossBps <= current.maxLossBps
+            && next.oracleMaxAge <= current.oracleMaxAge;
+    }
+
+    function _sameVenue(SwapVenue memory a, SwapVenue memory b) private pure returns (bool) {
+        return a.fee == b.fee && a.tickSpacing == b.tickSpacing && address(a.hooks) == address(b.hooks);
     }
 
     /// @notice The pre-trade gate. Reverts with the first rule broken, in this order: `Cooldown`, `Budget`,
     /// `OracleDeviation` (external feed, then truncated tick), `IntraBlockMove`, `Width`, `MisalignedRange`.
+    /// The first rebalance (`lastRebalanceAt == 0`) has no cooldown.
     function checkRebalance(Mandate memory m, RebalanceSnapshot memory s) internal pure {
-        // TODO: s.timestamp >= s.lastRebalanceAt + m.cooldown (skip when lastRebalanceAt == 0)
-        // TODO: s.rebalancesThisEpoch < m.rebalanceBudget
-        // TODO: |spotTick - oracleTick| <= maxDeviation, then |spotTick - truncatedTick| <= maxDeviation
-        // TODO: |spotTick - blockOpenTick| <= intraBlockDelta
-        // TODO: minWidth <= tickUpper - tickLower <= maxWidth; both ticks multiples of tickSpacing
+        if (s.lastRebalanceAt != 0) {
+            uint48 readyAt = s.lastRebalanceAt + m.cooldown;
+            if (s.timestamp < readyAt) revert Cooldown(readyAt);
+        }
+        if (s.rebalancesThisEpoch >= m.rebalanceBudget) revert Budget(s.rebalancesThisEpoch, m.rebalanceBudget);
+        if (_distance(s.spotTick, s.oracleTick) > m.maxDeviation) {
+            revert OracleDeviation(s.spotTick, s.oracleTick, m.maxDeviation);
+        }
+        if (_distance(s.spotTick, s.truncatedTick) > m.maxDeviation) {
+            revert OracleDeviation(s.spotTick, s.truncatedTick, m.maxDeviation);
+        }
+        if (_distance(s.spotTick, s.blockOpenTick) > m.intraBlockDelta) {
+            revert IntraBlockMove(s.spotTick, s.blockOpenTick, m.intraBlockDelta);
+        }
+        int24 width = s.tickUpper - s.tickLower;
+        if (width < m.minWidth || width > m.maxWidth) revert Width(width, m.minWidth, m.maxWidth);
+        if (s.tickLower % s.tickSpacing != 0 || s.tickUpper % s.tickSpacing != 0) {
+            revert MisalignedRange(s.tickLower, s.tickUpper);
+        }
         // Stretch (skew cap on idle inventory) would be a post-trade check next to checkSwapLeg.
-        revert NotImplemented();
+    }
+
+    function _distance(int24 a, int24 b) private pure returns (uint256) {
+        int256 d = int256(a) - b;
+        return uint256(d < 0 ? -d : d);
     }
 
     /// @notice The post-trade gate on the external swap. Reverts `MaxLoss` when the value received,
@@ -112,9 +154,13 @@ library MandateLib {
         internal
         pure
     {
-        // TODO: revert SwapLegNotAllowed when m.venue.tickSpacing == 0
-        // TODO: valueIn/valueOut = Valuation.quote of each leg at `price`
-        // TODO: revert MaxLoss unless valueOut * 10_000 >= valueIn * (10_000 - m.maxLossBps)
-        revert NotImplemented();
+        if (m.venue.tickSpacing == 0) revert SwapLegNotAllowed();
+        (uint256 valueIn, uint256 valueOut) = zeroForOne
+            ? (Valuation.quote(amountIn, 0, price), amountOut)
+            : (amountIn, Valuation.quote(amountOut, 0, price));
+        // Rounding the floor up makes the bound strict to the wei, and mulDiv keeps it overflow-free.
+        if (valueOut < FullMath.mulDivRoundingUp(valueIn, 10_000 - m.maxLossBps, 10_000)) {
+            revert MaxLoss(valueIn, valueOut, m.maxLossBps);
+        }
     }
 }
