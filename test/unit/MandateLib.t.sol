@@ -15,8 +15,8 @@ import {MockOracle} from "../../src/oracles/MockOracle.sol";
 contract MandateLibUnitTest is Test {
     int24 internal constant SPACING = 60;
     uint48 internal constant NOW = 1_700_000_000;
-    /// The number of `Mandate` fields `tightens` orders (curator, epochLength and venue excluded).
-    uint256 internal constant ORDERED_FIELDS = 11;
+    /// The number of `Mandate` fields `tightens` orders (curator, epochLength, oracleMaxAge and venue excluded).
+    uint256 internal constant ORDERED_FIELDS = 10;
 
     // ---------------------------------------------------------------- fixtures
 
@@ -55,6 +55,10 @@ contract MandateLibUnitTest is Test {
 
     function validate(Mandate memory m) external pure {
         MandateLib.validate(m, SPACING);
+    }
+
+    function validateAt(Mandate memory m, int24 spacing) external pure {
+        MandateLib.validate(m, spacing);
     }
 
     function check(Mandate memory m, RebalanceSnapshot memory s) external pure {
@@ -157,6 +161,13 @@ contract MandateLibUnitTest is Test {
         _expectInvalid(m, "a venue hook that returns a delta it never computes");
     }
 
+    function test_validate_rejectsASpacingBelowOneWithoutPanicking() public {
+        vm.expectRevert(MandateLib.InvalidMandate.selector);
+        this.validateAt(_mandate(), 0);
+        vm.expectRevert(MandateLib.InvalidMandate.selector);
+        this.validateAt(_mandate(), -SPACING);
+    }
+
     function _expectInvalid(Mandate memory m, string memory why) internal {
         try this.validate(m) {
             fail(string.concat("validate accepted ", why));
@@ -191,7 +202,7 @@ contract MandateLibUnitTest is Test {
             next = _move(next, field, true);
         }
         next = _move(next, 0, false);
-        assertFalse(MandateLib.tightens(_mandate(), next), "ten tightenings do not buy one loosening");
+        assertFalse(MandateLib.tightens(_mandate(), next), "nine tightenings do not buy one loosening");
     }
 
     function test_tightens_rejectsAnyChangeToTheFixedFields() public pure {
@@ -207,6 +218,12 @@ contract MandateLibUnitTest is Test {
         assertFalse(MandateLib.tightens(current, next), "a longer epoch");
         next.epochLength = current.epochLength - 1;
         assertFalse(MandateLib.tightens(current, next), "a shorter epoch");
+
+        next = _mandate();
+        next.oracleMaxAge = current.oracleMaxAge - 1;
+        assertFalse(MandateLib.tightens(current, next), "a shorter oracle age: it would gate deposits and settlement");
+        next.oracleMaxAge = current.oracleMaxAge + 1;
+        assertFalse(MandateLib.tightens(current, next), "a longer oracle age");
 
         next = _mandate();
         next.venue.fee = 3000;
@@ -239,9 +256,8 @@ contract MandateLibUnitTest is Test {
         else if (field == 5) m.maxDeviation = uint24(int24(m.maxDeviation) + d);
         else if (field == 6) m.intraBlockDelta = uint24(int24(m.intraBlockDelta) + d);
         else if (field == 7) m.maxWidth = m.maxWidth + d * SPACING;
-        else if (field == 8) m.oracleMaxAge = stricter ? m.oracleMaxAge - 1 : m.oracleMaxAge + 1;
-        else if (field == 9) m.cooldown = stricter ? m.cooldown + 1 : m.cooldown - 1;
-        else if (field == 10) m.minWidth = m.minWidth - d * SPACING;
+        else if (field == 8) m.cooldown = stricter ? m.cooldown + 1 : m.cooldown - 1;
+        else if (field == 9) m.minWidth = m.minWidth - d * SPACING;
         return m;
     }
 

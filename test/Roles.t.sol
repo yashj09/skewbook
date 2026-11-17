@@ -70,6 +70,16 @@ contract RolesTest is CharterFixture {
         charter.tighten(looser);
     }
 
+    function test_guardian_cannotShortenTheOracleAge() public {
+        Mandate memory shorter = charter.mandate();
+        shorter.oracleMaxAge = 1 minutes;
+
+        vm.prank(guardian);
+        vm.expectRevert(ICharter.NotTightening.selector);
+        charter.tighten(shorter);
+        assertEq(charter.mandate().oracleMaxAge, 1 hours, "deposits and settlement read the feed too");
+    }
+
     function test_guardian_tighteningAppliesImmediately() public {
         Mandate memory tighter = charter.mandate();
         tighter.maxLossBps = 10;

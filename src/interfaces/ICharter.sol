@@ -29,6 +29,7 @@ interface ICharter {
     event CuratorUnpaused();
     event PulledToIdle();
 
+    error InvalidBindings();
     error PoolBound();
     error LiquidityOnlyViaCharter();
     error Reentrancy();

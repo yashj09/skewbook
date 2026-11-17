@@ -78,11 +78,11 @@ library MandateLib {
     error MaxLoss(uint256 valueIn, uint256 valueOut, uint16 maxLossBps);
 
     /// @notice Reverts `InvalidMandate` unless `m` is internally consistent for a pool with `tickSpacing`.
-    /// @dev Runs on every write of a mandate, the guardian's included: `tightens` alone accepts a zero
-    /// budget, epoch length or oracle age and crossed widths, any of which would brick deposits,
-    /// settlement or rebalancing.
+    /// @dev Runs on every write of a mandate: the constructor's, the owner's and the guardian's. A zero
+    /// budget, epoch length or oracle age, or crossed widths, would brick rebalancing, deposits or
+    /// settlement. A spacing below 1 is refused before the width checks divide by it.
     function validate(Mandate memory m, int24 tickSpacing) internal pure {
-        bool valid = m.curator != address(0) && m.pay.perfFeeBps <= 10_000 && m.epochLength > 0
+        bool valid = tickSpacing > 0 && m.curator != address(0) && m.pay.perfFeeBps <= 10_000 && m.epochLength > 0
             && m.rebalanceBudget >= 1 && m.oracleMaxAge > 0 && m.minWidth > 0 && m.minWidth <= m.maxWidth
             && m.minWidth % tickSpacing == 0 && m.maxWidth % tickSpacing == 0 && m.maxLossBps <= 10_000
             && (m.venue.tickSpacing == 0 || _isLegalPool(m.venue));
@@ -100,6 +100,8 @@ library MandateLib {
     /// @dev The guardian's whole authority. A field added to `Mandate` must be added here, or the
     /// guardian can change it freely: compare all fields explicitly, no default branch.
     /// The venue may only stay as it is or become swapless: any other venue is a different counterparty.
+    /// `oracleMaxAge` is fixed: deposits and settlement read the feed too, so a shorter age than the feed's
+    /// heartbeat would let the guardian stop them, not just the curator.
     function tightens(Mandate memory current, Mandate memory next) internal pure returns (bool) {
         return next.curator == current.curator && next.epochLength == current.epochLength
             && (next.venue.tickSpacing == 0 || _sameVenue(current.venue, next.venue))
@@ -108,7 +110,7 @@ library MandateLib {
             && next.cooldown >= current.cooldown && next.maxDeviation <= current.maxDeviation
             && next.intraBlockDelta <= current.intraBlockDelta && next.minWidth >= current.minWidth
             && next.maxWidth <= current.maxWidth && next.maxLossBps <= current.maxLossBps
-            && next.oracleMaxAge <= current.oracleMaxAge;
+            && next.oracleMaxAge == current.oracleMaxAge;
     }
 
     function _sameVenue(SwapVenue memory a, SwapVenue memory b) private pure returns (bool) {

@@ -159,6 +159,9 @@ contract Charter is ICharter, BaseHook, ERC6909, IUnlockCallback {
     }
 
     constructor(IPoolManager manager, Bindings memory b, Mandate memory initialMandate) BaseHook(manager) {
+        // The MVP moves ERC-20s only, and a dynamic fee is a fee this hook would never set.
+        if (b.currency0.isAddressZero() || b.fee.isDynamicFee()) revert InvalidBindings();
+        _validate(initialMandate, b.tickSpacing);
         oracle = b.oracle;
         owner = b.owner;
         guardian = b.guardian;
@@ -175,9 +178,6 @@ contract Charter is ICharter, BaseHook, ERC6909, IUnlockCallback {
             hooks: IHooks(address(this))
         });
         poolId = key.toId();
-
-        // TODO: MandateLib.validate(initialMandate, b.tickSpacing)
-        // TODO: reject native currency0 (the MVP moves ERC-20s only) and a dynamic fee
         _mandate = initialMandate;
 
         // The PoolManager skips a hook's callbacks when the hook is the caller, so this is the one
@@ -196,6 +196,13 @@ contract Charter is ICharter, BaseHook, ERC6909, IUnlockCallback {
         r.tickUpper = r.tickLower + width;
         if (r.tickLower < TickMath.minUsableTick(spacing)) r.tickLower = TickMath.minUsableTick(spacing);
         if (r.tickUpper > TickMath.maxUsableTick(spacing)) r.tickUpper = TickMath.maxUsableTick(spacing);
+    }
+
+    /// @dev Every mandate write goes through here. Every key naming this hook but its own reverts
+    /// `PoolBound`, so a venue naming it is Charter's own pool or a pool that can never exist.
+    function _validate(Mandate memory m, int24 spacing) private view {
+        MandateLib.validate(m, spacing);
+        if (address(m.venue.hooks) == address(this)) revert MandateLib.InvalidMandate();
     }
 
     // ---------------------------------------------------------------- hook callbacks
@@ -367,7 +374,7 @@ contract Charter is ICharter, BaseHook, ERC6909, IUnlockCallback {
 
     /// @inheritdoc ICharter
     function proposeMandate(Mandate calldata next) external onlyOwner {
-        MandateLib.validate(next, tickSpacing);
+        _validate(next, tickSpacing);
         uint48 executableAt = uint48(block.timestamp + timelock);
         _pending = Pending({mandate: next, executableAt: executableAt});
         emit MandateProposed(next, executableAt);
@@ -391,7 +398,7 @@ contract Charter is ICharter, BaseHook, ERC6909, IUnlockCallback {
 
     /// @inheritdoc ICharter
     function tighten(Mandate calldata next) external onlyGuardian {
-        MandateLib.validate(next, tickSpacing);
+        _validate(next, tickSpacing);
         if (!MandateLib.tightens(_mandate, next)) revert NotTightening();
         _mandate = next;
         emit MandateTightened(next);
