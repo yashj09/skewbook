@@ -115,6 +115,24 @@ contract RolesTest is CharterFixture {
         assertFalse(charter.curatorPaused(), "the owner's unpause lifts it at once");
     }
 
+    function test_guardian_pauseOutlivesAProposalQueuedBeforeIt() public {
+        Mandate memory next = charter.mandate();
+        next.cooldown = 2 hours;
+        vm.prank(owner);
+        charter.proposeMandate(next);
+        vm.prank(guardian);
+        charter.pauseCurator();
+
+        vm.warp(block.timestamp + TIMELOCK);
+        charter.executeMandate();
+        assertTrue(charter.curatorPaused(), "a proposal written before the pause does not lift it");
+
+        (int24 tickLower, int24 tickUpper) = _rangeAroundSpot();
+        vm.prank(curator);
+        vm.expectRevert(ICharter.CuratorIsPaused.selector);
+        charter.rebalance(tickLower, tickUpper, _noSwap());
+    }
+
     function test_guardian_tightenCancelsPendingProposal() public {
         Mandate memory loose = charter.mandate();
         loose.maxLossBps = 500;

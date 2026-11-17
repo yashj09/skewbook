@@ -2,6 +2,7 @@
 pragma solidity ^0.8.26;
 
 import {ICharter} from "../src/interfaces/ICharter.sol";
+import {Mandate} from "../src/libraries/MandateLib.sol";
 import {EpochRecord, EpochState, ParLite} from "../src/libraries/ParLite.sol";
 
 import {CharterFixture} from "./utils/CharterFixture.sol";
@@ -45,6 +46,35 @@ contract SettlementTest is CharterFixture {
         EpochRecord[] memory history = charter.trackRecord(curator);
         assertEq(history.length, 1, "one record");
         assertEq(abi.encode(history[0]), abi.encode(record), "and it is the one settleEpoch returned");
+    }
+
+    function test_settleEpoch_paysTheEpochsCuratorAfterTheMandateNamesANewOne() public {
+        _fundVault();
+        _washVolume(20, 5e18);
+        _syncOracleToSpot();
+        address successor = makeAddr("successor");
+        Mandate memory next = charter.mandate();
+        next.curator = successor;
+        vm.prank(owner);
+        charter.proposeMandate(next);
+        vm.warp(block.timestamp + TIMELOCK);
+        charter.executeMandate();
+        assertEq(charter.epoch().curator, curator, "the running epoch keeps the curator it opened with");
+
+        _endEpoch();
+        EpochRecord memory record = charter.settleEpoch();
+
+        assertGt(record.feePaid, 0, "the epoch paid a fee");
+        assertGt(_shares(curator), 0, "to the curator who ran it");
+        assertEq(_shares(successor), 0, "not to the one the mandate names now");
+        assertEq(charter.trackRecord(curator).length, 1, "the record is the runner's too");
+        assertEq(charter.trackRecord(successor).length, 0, "and the successor has none yet");
+        assertEq(charter.epoch().curator, successor, "the next epoch is the successor's");
+        assertEq(
+            charter.highWaterMark(successor),
+            charter.nav() * ParLite.WAD / charter.totalShares(),
+            "starting at today's NAV per share, not at the predecessor's mark"
+        );
     }
 
     function test_settleEpoch_opensTheNextEpochOnTodaysBasket() public {

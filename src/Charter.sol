@@ -339,54 +339,64 @@ contract Charter is ICharter, BaseHook, ERC6909, IUnlockCallback {
     }
 
     /// @inheritdoc ICharter
+    /// @dev `curatorPaused` is not a term of the mandate, so a guardian pause outlives this.
     function executeMandate() external nonReentrant {
-        // TODO: revert NoPendingMandate if _pending.executableAt == 0
-        // TODO: revert TimelockActive(executableAt) while block.timestamp < _pending.executableAt
-        // TODO: _mandate = _pending.mandate; delete _pending; emit MandateExecuted
-        //       `curatorPaused` is not a term of the mandate, so a guardian pause outlives this.
-        revert NotImplemented();
+        uint48 executableAt = _pending.executableAt;
+        if (executableAt == 0) revert NoPendingMandate();
+        if (block.timestamp < executableAt) revert TimelockActive(executableAt);
+        _mandate = _pending.mandate;
+        delete _pending;
+        emit MandateExecuted(_mandate);
     }
 
     // ---------------------------------------------------------------- owner or guardian
 
     /// @inheritdoc ICharter
     function cancelMandate() external onlyOwnerOrGuardian {
-        // TODO: delete _pending; emit MandateCancelled. A second call finds nothing pending and does nothing.
-        revert NotImplemented();
+        _cancelPending();
+    }
+
+    /// @dev A second call finds nothing pending and does nothing.
+    function _cancelPending() private {
+        if (_pending.executableAt == 0) return;
+        delete _pending;
+        emit MandateCancelled();
     }
 
     // ---------------------------------------------------------------- owner
 
     /// @inheritdoc ICharter
     function proposeMandate(Mandate calldata next) external onlyOwner {
-        // TODO: MandateLib.validate(next, tickSpacing)
-        // TODO: _pending = Pending(next, block.timestamp + timelock); emit MandateProposed
-        revert NotImplemented();
+        MandateLib.validate(next, tickSpacing);
+        uint48 executableAt = uint48(block.timestamp + timelock);
+        _pending = Pending({mandate: next, executableAt: executableAt});
+        emit MandateProposed(next, executableAt);
     }
 
     /// @inheritdoc ICharter
     /// @dev No timelock: the curator gets back the mandate LPs already accepted and nothing more.
     function unpauseCurator() external onlyOwner {
-        // TODO: curatorPaused = false; emit CuratorUnpaused
-        revert NotImplemented();
+        curatorPaused = false;
+        emit CuratorUnpaused();
     }
 
     // ---------------------------------------------------------------- guardian
 
     /// @inheritdoc ICharter
+    /// @dev Only `unpauseCurator` clears it.
     function pauseCurator() external onlyGuardian {
-        // TODO: curatorPaused = true; emit CuratorPaused. Only unpauseCurator clears it.
-        revert NotImplemented();
+        curatorPaused = true;
+        emit CuratorPaused();
     }
 
     /// @inheritdoc ICharter
     function tighten(Mandate calldata next) external onlyGuardian {
-        // TODO: MandateLib.validate(next, tickSpacing)
-        // TODO: revert NotTightening unless MandateLib.tightens(_mandate, next)
-        // TODO: _mandate = next; emit MandateTightened
-        // TODO: if (_pending.executableAt != 0) { delete _pending; emit MandateCancelled }
-        //       The proposal was written against the looser mandate; executing it later would undo this.
-        revert NotImplemented();
+        MandateLib.validate(next, tickSpacing);
+        if (!MandateLib.tightens(_mandate, next)) revert NotTightening();
+        _mandate = next;
+        emit MandateTightened(next);
+        // The proposal was written against the looser mandate; executing it later would undo this.
+        _cancelPending();
     }
 
     /// @inheritdoc ICharter

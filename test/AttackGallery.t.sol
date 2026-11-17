@@ -107,7 +107,8 @@ contract AttackGalleryTest is CharterFixture {
     function test_gallery_mandateLoosening_lpExitsBeforeItApplies() public {
         uint256 aliceShares = _fundVault();
         Mandate memory agreed = charter.mandate();
-        Mandate memory loose = agreed;
+        // A second read, not `= agreed`: memory structs alias, and loosening `loose` would rewrite `agreed`.
+        Mandate memory loose = charter.mandate();
         loose.maxLossBps = 5_000;
         loose.maxDeviation = 5_000;
 
