@@ -1,0 +1,175 @@
+# Charter design sketch
+
+## Problem
+
+Charter has to be one v4 hook that is the sole LP of one pool, an ERC-6909 share ledger, a rebalancer with an external swap leg, a rule engine, a timelocked governance surface and a fee engine that pays against HODL. The constraints that shape it:
+
+- The position owner must be the hook itself (`noSelfCall` is what makes "only the hook may LP" free), and there is no proxy, so all of this ends up at one mined address under the 24,576-byte limit.
+- `PoolManager.initialize` takes no hook data and is permissionless. Whoever calls it first picks the opening price, and any key naming the hook would bind to it. The hook has to own its pool from the moment it exists.
+- Three things read prices and each has a different manipulation story: pool spot (free to push inside a transaction), the hook's own multi-block memory, and the external feed. The Gamma class is "priced shares off spot". The design has to make that mistake hard to write, not merely absent.
+- `withdraw` may depend on nothing a role or a dead feed can break. Every other path is allowed to revert.
+- The swap leg runs another pool's hooks in the middle of a rebalance, while the vault's liquidity is out of the pool.
+- The build budget is about 36 hours, and the headline (Par-lite) and the gallery have to be testable early and separately.
+
+## Usage (caller's view)
+
+Deploy (script/00_DeployHook.s.sol). The constructor opens the pool, so there is no initialize step:
+
+```solidity
+Bindings memory bindings = Bindings({oracle, owner, guardian, timelock: 24 hours, currency0, currency1, fee: 3000, tickSpacing: 60});
+Mandate memory mandate = Mandate({curator, pay: PayTerms({perfFeeBps: 2000, aumCapBase: 1_000e18, aumCapStep: 500e18}),
+    epochLength: 1 days, rebalanceBudget: 4, cooldown: 1 hours, maxDeviation: 100, intraBlockDelta: 20, minWidth: 120,
+    maxWidth: 12_000, maxLossBps: 50, oracleMaxAge: 1 hours, venue: SwapVenue({fee: 500, tickSpacing: 10, hooks: IHooks(address(0))})});
+(, bytes32 salt) = HookMiner.find(CREATE2_FACTORY, CHARTER_HOOK_FLAGS, type(Charter).creationCode, abi.encode(poolManager, bindings, mandate));
+Charter charter = new Charter{salt: salt}(poolManager, bindings, mandate); // charter.poolKey() is live at the oracle price
+poolManager.initialize(anyKeyNamingCharter, sqrtPriceX96);                 // reverts PoolBound (wrapped by the PoolManager)
+```
+
+An LP (script/01_Deposit.s.sol makes the first deposit):
+
+```solidity
+(uint256 shares, uint256 used0, uint256 used1) = charter.deposit(100e18, 100e18, minShares, me); // the first deposit opens epoch 0
+(uint256 out0, uint256 out1) = charter.withdraw(shares, min0, min1, me); // no fee; works paused, mid-timelock, feed dead
+```
+
+The curator bot, a keeper, and the two roles:
+
+```solidity
+charter.rebalance(-600, 600, SwapLeg({zeroForOne: true, amountIn: 2e18})); // reverts MandateLib.MaxLoss, OracleDeviation, ...
+EpochRecord memory r = charter.settleEpoch();   // anyone, once the epoch has ended; NoEpoch before the first deposit
+charter.proposeMandate(next); /* LPs may leave for `timelock` */ charter.executeMandate();
+charter.unpauseCurator();                       // owner, instant
+charter.cancelMandate();                        // owner or guardian
+charter.pauseCurator(); charter.tighten(narrower); charter.pullToIdle(); // guardian; tighten also cancels a pending proposal
+```
+
+Another pool or a page reading the credential: `charter.trackRecord(curator)`, `charter.highWaterMark(curator)`, `charter.aumCap()`, `charter.nav()`.
+
+## Shape
+
+**Module map.** One stateful shell and five libraries, each owning one kind of knowledge.
+
+| File | Owns | Needs a PoolManager to test |
+|---|---|---|
+| `Charter.sol` | All storage, every PoolManager call, roles, the unlock choreography | yes |
+| `MandateLib.sol` | `Mandate`, `validate`, `tightens`, `checkRebalance`, `checkSwapLeg`, and the gallery's errors | no |
+| `ShareMath.sol` | `Holdings`, `Slice`, seed shares, `sliceIn` / `sliceOut` | no |
+| `OraclePrice.sol` + `Valuation.sol` | The staleness-checked price type, `quote`, `amountsAt`, `nav` | no |
+| `ParLite.sol` | `PayTerms`, `EpochState`, `HodlBasket`, `EpochRecord`, `TrackRecord`, `settle`, `aumCap`, and `TrackRecordLib`, the only writer of a record | no |
+| `TickTrail.sol` | Block-open tick and truncated tick in one slot | no |
+
+A flow is the shell plus one library (`ParLite` also calls `Valuation.quote`): `Charter.rebalance` gathers a `RebalanceSnapshot`, `MandateLib.checkRebalance` decides. `Charter._settleEpoch` builds an `EpochClose`, `ParLite.settle` returns a `Settlement`, `TrackRecordLib.append` stores it.
+
+**Data structures.**
+
+- `Bindings` (immutables): pool key fields, oracle, owner, guardian, timelock. Fixed for life.
+- `Mandate`: one value holding every term LPs opted into, including the curator, the swap venue and the `PayTerms`. It is only ever replaced whole. Whether the curator is paused is not a term.
+- `PayTerms {perfFeeBps, aumCapBase, aumCapStep}`: inside the mandate, and copied whole into each epoch when it opens.
+- `Holdings {idle0, idle1, liquidity, tickLower, tickUpper}`: never stored. `holdings()` reads idle as the hook's ERC-6909 claim balances in the PoolManager and liquidity as its position there (per single source of truth). The hook stores only the range.
+- `EpochState`: start, end, rebalance count, the curator, the `PayTerms`, the `HodlBasket` (opening amounts and the supply they backed) and fees collected. The end, curator and terms are copied from the mandate at open.
+- `TrackRecord {highWaterMark, nonNegativeEpochs, EpochRecord[]}` per curator. `aumCap = aumCapBase + aumCapStep * nonNegativeEpochs`, with the running epoch's terms and its curator's count.
+- `Trail {blockOpenTick, truncatedTick, blockNumber}`: one slot, seeded in the constructor, written at most once per block.
+- `curatorPaused`: a flag beside the mandate, not in it.
+
+**Load-bearing decisions.**
+
+1. *Functional core, one shell* (per boundary-discipline). Every rule and every formula is a pure function over a snapshot struct. `Charter` reads state, calls the function, applies the result. Five of the six gallery rules and all Par-lite arithmetic can be unit-tested and fuzzed before the unlock path exists, which is the order the day plan needs. `ParLiteScoringTest` already pins the pay rules with literal numbers and no pool.
+2. *Shares are in-kind slices, and value has its own type* (per type-system-discipline). A share is a claim on a fraction of each component of `Holdings`. Deposits pay `sliceIn` (rounded up) and withdrawals take `sliceOut` (rounded down). `ShareMath.sol` imports no price type, so share minting has no price input to push. Anything that puts a value on the vault takes `OraclePrice`, which only `OraclePriceLib.read` constructs after a staleness check, and `Valuation.amountsAt` re-prices the position at the oracle instead of reading it at spot. A permissionless `settleEpoch` caller who pushes spot first changes nothing that is read.
+3. *The mandate is a value with one partial order* (per encode-lessons-in-structure). The owner replaces it through the timelock. The guardian replaces it at once if `MandateLib.validate(next)` passes and `MandateLib.tightens(current, next)` holds, and that cancels any pending proposal. "Guardian can only tighten" is one predicate, not a family of setters each with its own idea of tighter. The swap venue sits inside the mandate, so the curator's swap leg is two fields and cannot be routed through a pool of their choosing.
+
+**Invariants encoded in structure.**
+
+- `CHARTER_HOOK_FLAGS` is the only statement of permissions. `getHookPermissions` and the miner both derive from it.
+- *The hook opens its own pool.* The constructor calls `poolManager.initialize` on its key at the oracle price. The PoolManager skips a hook's callbacks when the hook is the caller, so that is the one initialize `_beforeInitialize` does not see, and `_beforeInitialize` reverts `PoolBound` for everyone else, on Charter's key or any other key naming the hook. One key is bound for life, nobody races to pick the opening price, and `_beforeSwap` never checks the key. The trail is seeded at the same tick.
+- *Holdings are never mirrored.* Idle inventory is the hook's ERC-6909 claims in the PoolManager, and liquidity is the position's. ERC-20s move only for the user's own tokens, in on `deposit` and out on `withdraw`. Rebalances, fee collection and `pullToIdle` net every delta against claims (mint on a credit, burn on a debt). A token sent to the hook's address is not a claim, so a donation cannot move NAV, alpha or the cap.
+- *An epoch exists exactly when `totalShares > 0`.* The first deposit mints shares and opens epoch 0 in one call, every settlement opens the next, and dead shares keep supply above zero for good. `settleEpoch` reverts `NoEpoch` before that, so `ParLite.settle` never sees an empty basket. There is no sentinel field.
+- *An epoch keeps the terms it opened with.* `_openEpoch` copies the curator, the `PayTerms` and `endsAt` from the mandate. `ParLite.settle` reads the fee rate from the epoch, and `aumCap()` reads the epoch's cap terms. A mandate change, from the owner or the guardian, never reprices or reschedules a live epoch; it applies from the next one.
+- `_modifyPosition` is the only call site of `modifyLiquidity` and books `feesAccrued` into the epoch. `_settleEpoch` is the only place an epoch closes. `TrackRecordLib` is the only writer of a record, its high-water mark and its `nonNegativeEpochs`: `open` starts a first-time curator's mark at the current NAV per share, and `append` pushes the record and takes the settlement's mark, which moves only when a fee was paid. `_mintShares` and `_burnShares` are the only writers of `totalShares`.
+- `withdraw` carries `nonReentrant` and no other modifier, and depends only on holdings and shares.
+- *Pause is its own flag.* `pauseCurator` (guardian) sets `curatorPaused`, `unpauseCurator` (owner) clears it at once, and nothing else writes it. `executeMandate` never touches it, so a proposal queued before the pause cannot lift it. Unpausing needs no timelock because it restores the mandate LPs already accepted and gives the curator no power that mandate did not grant: there is nothing new for LPs to exit ahead of. `validate` rejects a zero budget, so there is no second way to pause.
+- *A tightening cannot be discarded.* `tighten` cancels any pending proposal. The proposal was written against the looser mandate, and executing it later would undo the tightening. The owner must re-propose, which restarts the LP exit window.
+- *The guardian cannot brick the vault.* `validate` runs on every write of a mandate, `tighten` included. It requires `oracleMaxAge > 0`, `minWidth <= maxWidth`, a nonzero budget and epoch length, and `perfFeeBps <= 10_000`. `tightens` alone would accept all of those, and each one would stop deposits, settlement or rebalancing.
+- A transient lock covers every state-changing path that reads holdings, because the venue's hooks run while the position is out of the pool.
+- `src/NotImplemented.sol` is deleted with the last stub, so a forgotten stub fails the build.
+
+**Idempotence.** A second `settleEpoch` reverts `EpochNotEnded` because the first moved `endsAt` forward. A second `executeMandate` reverts `NoPendingMandate`. `pauseCurator`, `unpauseCurator`, `cancelMandate` and `pullToIdle` are no-ops when repeated. A rebalance is one unlock and cannot half-apply.
+
+**Where validation lives.** At the boundary: the constructor, `proposeMandate` and `tighten` validate a mandate once, `OraclePriceLib.read` validates the feed (the constructor reads it too, for the opening price), and `_beforeInitialize` refuses every outside initialize. Libraries trust their inputs.
+
+**Interface depth.** An LP learns two functions. Behind `deposit` are the first-deposit case, dead shares, opening epoch 0, fee collection before the slice is cut, sizing shares to a budget, the rounding direction, an overdue-epoch settlement and the AUM cap. Behind `rebalance(lower, upper, leg)` are the mandate checks, the unlock, the venue key and the net settlement against claims. Behind `settleEpoch()` are valuation, the benchmark, the fee mint, the record and the epoch roll. What stays exposed is the `Mandate` struct, on purpose: it is the document LPs agree to. The surface does not expose stages (no `collectFees`, no `previewDeposit` needed to call `deposit`, no separate `openEpoch`).
+
+**What it does not do.** No native ETH, no multiple positions or share classes, no bond or slashing, no skew cap (it would be a post-trade check beside `checkSwapLeg`), no real oracle adapter, no sweep for tokens sent to the hook's address.
+
+**Tests.** The gallery, the Par-lite integration suite, `WithdrawNeverBlocked` and most of `Roles` run against a live PoolManager through the public surface and fail with `NotImplemented()`, at their first `charter.deposit` or at the stubbed governance call. Where a test expects a specific revert from a stubbed body (`NoEpoch`, `NotTightening`, `InvalidMandate`), forge reports `NotImplemented() != <expected>`. `ParLiteScoringTest` and the `ShareMath` rounding fuzz call the pure libraries and fail with `NotImplemented()` until those bodies land. Five tests pass today because their subject is already real: `CharterFlags.t.sol` (mines and deploys the way the script does), `PoolBinding.t.sol` (the pool opens at the oracle price; outside initializes revert `PoolBound`), and in `Roles.t.sol` the sole-LP gate and the curator-only modifier.
+
+**Scripts.** `00_DeployHook` rewritten for Charter; the constructor opens the pool, so no script initializes it. `01_Deposit` makes the first deposit. `01_CreatePoolAndAddLiquidity`, `02_AddLiquidity` and `base/LiquidityHelpers` deleted (they add liquidity through the PositionManager, which a Charter pool refuses). `03_Swap` reads the key from the hook. `foundry.toml` turns the optimizer on and ignores three warning codes that stubs trigger.
+
+## Synthesis decision
+
+**Base: candidate-2 (Fable).** Judge score 27/30, against 26 and 22.5 for the other two. Reasons:
+
+- Exit rights are structural. `ShareMath` imports no price type and only `OraclePriceLib.read` constructs an `OraclePrice`, so pricing shares off spot does not type-check.
+- The cleanest boundaries: one stateful shell, pure libraries, and each flow is the shell plus one library.
+- The smallest stub (12.2 KB of 24.6 KB before synthesis, 10.9 KB after), which leaves the most room for the bodies.
+- The strongest integration stubs: the gallery runs against a live PoolManager with a real external venue and asserts outcomes, not calls.
+
+**Grafts.**
+
+1. *Pool binding*, from candidate-1 (`Charter` constructor and `_beforeInitialize`). The hook initializes its own key at the oracle price in its constructor and `_beforeInitialize` always reverts. The base's trail seeding moved into the constructor, and `01_InitPoolAndDeposit` became `01_Deposit`.
+2. *Idle inventory as ERC-6909 claims*, from candidate-1 (`Holdings`, "Holdings are never mirrored"). `holdings()` reads claim balances in the PoolManager, and the unlock pseudocode nets every delta against claims. It replaces the base's raw `balanceOfSelf`, which let a donation count as NAV.
+3. *Epoch lifecycle*, from candidate-3 (the `NoEpoch` guard and `Epoch` copying fee terms at open, `CharterTypes.sol`). No epoch exists until the first deposit opens one, and the guard is `totalShares == 0`, which replaces the base's `startedAt == 0` sentinel and the divide-by-zero it hid. The epoch copies `PayTerms` and `endsAt` at open. `PayTerms` became one struct inside the mandate so the copy is a single value.
+4. *High-water mark per curator*. The mark starts at NAV per share when the curator's first epoch opens, from candidate-3 (`TrackRecord.openIfNeeded`). It advances only on an epoch that paid a fee, from candidate-1 (`ParLite.score`'s `Marks.hwm`). `TrackRecordLib` is the one writer of records, the mark and `nonNegativeEpochs`, and `aumCap` stays derived as in the base.
+5. *Pause as its own flag with an instant owner unpause*, from candidate-3 (`unpauseCurator`). Synthesis also stopped `executeMandate` from clearing the flag, which the base did.
+6. *`cancelMandate` for the owner or the guardian*, from candidate-1. Synthesis added the rule that a guardian `tighten` cancels any pending proposal, so `executeMandate` can never discard a tightening.
+7. *`validate` on every mandate write*, a fix found in review. `tighten` now validates, and `validate` requires `oracleMaxAge > 0`, `minWidth <= maxWidth`, a nonzero budget and epoch length, and `perfFeeBps <= 10_000`.
+8. *Tests*. `ParLiteScoringTest` comes from candidate-1, adapted to `ParLite.settle` and extended with a trailing-HODL case at an exact 4:1 price. From candidate-3 come `Roles.t.sol` (sole-LP stranger, curator only, guardian cannot loosen, dead shares), `test_withdraw_chargesNoFee` and the `ShareMath` rounding fuzz. New tests cover the new rules: a guardian pause survives `executeMandate`, `tighten` cancels a pending proposal, `tighten` cannot write an invalid mandate, `settleEpoch` before the first deposit reverts `NoEpoch`, outside initializes revert, and a mid-epoch mandate change does not reprice the epoch.
+
+**Rejected.**
+
+- Candidate-3's curator-chosen swap venue (the `SwapLeg` carries a `PoolKey`). The curator could route the leg through a pool and hooks of their own. The venue stays in the mandate.
+- Candidate-3's stored, compounding AUM cap (`TrackRecord.aumCap` written at append, grown by `capStepBps`). A stored cap is a second value to keep in step with the record. The cap stays `base + step * nonNegativeEpochs`, computed on read.
+- Candidate-3's exact-shares deposit API (`deposit(shares, max0, max1, receiver)`). It makes the LP compute a share count off-chain from live holdings. The budget API (`amount0Max`, `amount1Max`, `minShares`) stays.
+- Candidate-3's 32.5 KB stub. It is over EIP-170 before any body is written.
+- Candidate-1's pause inside the mandate. Unpausing would wait out the full timelock for no LP benefit, and any proposal queued before the pause (written with `curatorPaused = false`) would lift it when executed.
+- Candidate-1's 65,535-slot truncated-TWAP ring (OpenZeppelin's `Oracle` library). The one-slot `TickTrail` stays, for the reasons under Alternatives.
+
+## Tradeoffs accepted
+
+- We accept one contract near the size limit (the stub is 10.9 KB of 24.6 KB at 200 optimizer runs) in exchange for one owner of all state and no cross-contract trust. The exit is mechanical: the libraries are pure, so their functions can become `external` and be linked.
+- We accept an extra zero-delta `modifyLiquidity` in `deposit` and `withdraw` in exchange for cutting slices after fees are idle claims, with no fee-splitting arithmetic.
+- We accept that every `withdraw` opens an unlock, even from an all-idle vault, because idle inventory lives in claims, in exchange for one settlement path and no ERC-20 balance in NAV.
+- We accept that an LP can withdraw just before settlement and skip that epoch's fee dilution. The epoch end is public, and between `endsAt` and the first `settleEpoch` the fee is owed but not yet minted. The fee then falls only on the LPs who stay, and the curator's pay shrinks with the exits. In exchange, `withdraw` needs no oracle, no epoch deadline and no fee arithmetic.
+- We accept that NAV values the position as if arbitraged to the oracle price, which slightly understates what the vault holds when spot is off the oracle, in exchange for spot having no effect on NAV, fees or the cap.
+- We accept that tokens transferred straight to the hook are stranded (they are not claims, and there is no sweep) in exchange for no donation reaching NAV, alpha or the cap. A `PoolManager.donate` to the pool still lands in the position as fees; it costs the donor more than the curator can earn from it.
+- We accept that the owner can lift a guardian pause without a timelock in exchange for a pause that no queued proposal can undo. Unpausing restores the mandate LPs already accepted and nothing more.
+- We accept that a guardian `tighten` throws away an unrelated pending proposal, which the owner must re-propose and the LPs wait out again, in exchange for `executeMandate` never discarding a tightening.
+- We accept that the curator cannot pick the best venue per trade in exchange for LPs knowing the venue and no per-call key validation.
+- We accept that a dead oracle or a lost owner key means deploying a new Charter and migrating (and the constructor reads the feed, so a Charter cannot be deployed against a dead one) in exchange for the pool, the feed and the exit window never changing under LPs.
+- We accept a one-slot `TickTrail` with no TWAP windows in exchange for one SSTORE per block in `beforeSwap` and no `afterInitialize` flag.
+- We accept that a mid-epoch depositor is benchmarked against the epoch's opening basket (no equalization), and that an epoch's record, fee rate, cap terms and end are fixed at its open, in exchange for an `EpochState` that deposits, withdrawals and mandate changes never touch.
+- We accept that the gallery stubs are integration tests whose numbers will need tuning as bodies land, in exchange for tests that survive any refactor behind `ICharter`.
+
+## Alternatives considered
+
+- **Inherit OpenZeppelin `BaseCustomAccounting` and `BaseOracleHook`.** It hides the add/remove unlock and gives a TWAP ring. It lost because its unlock callback knows one operation and Charter has five, so rebalance, the swap leg and fee collection would go around the base class. Its public `addLiquidity` / `removeLiquidity` take ticks, salts and deadlines that mean nothing to a Charter LP, and the oracle base needs the `afterInitialize` flag and a 65,535-slot array. More surface exposed, less of Charter's complexity hidden.
+- **Thin hook plus a separate vault (and a separate track-record registry).** The hook would keep the gates and the trail; a vault would hold shares, the mandate and Par-lite. It buys bytecode headroom and a record that could span pools. It lost because the position owner must be the hook, so the vault would have to drive the hook for every liquidity move: two contracts writing one invariant, a new authorization edge, and callers holding two addresses. External libraries give the headroom without splitting state.
+- **NAV-priced shares (ERC-4626 style, single-asset deposits at the oracle).** A simpler caller experience: one token in, shares out. It lost because it puts a price in the mint path. A wrong or lagging feed then misprices shares, which is the Gamma class arriving through the oracle, and deposits would share a failure mode with settlement. In-kind slices expose two amounts to the caller and hide no price dependency.
+- **Per-field guardian and owner setters.** A smaller call for each change. It lost because every setter needs its own "is this tighter" rule and its own timelock bookkeeping, and a new mandate field needs a new function. One `Mandate` value with `tightens` states the rule once.
+
+## Open questions and risks
+
+- Will the filled-in hook fit in 24,576 bytes? If not, do we link the libraries, or drop the `mandate()` / `pendingMandate()` struct getters first?
+- Should `withdraw` try a best-effort settlement (try/catch) once `endsAt` has passed, so an LP leaving after an epoch ended but before anyone settled still pays that epoch's fee? It would narrow the accepted leak to the window before `endsAt`.
+- The high-water mark is per curator, in NAV per share in currency1, and moves only on a fee-paying epoch. After a falling market a curator can beat HODL for many epochs and earn nothing until the old mark is passed. Is that the intended reading, or should the mark be on cumulative alpha?
+- Currency1 is the numeraire. On Unichain ETH/USDC that is USDC. Should the numeraire be a binding for pairs where the quote token sorts first?
+- Should the deviation gate check both the external feed and the truncated tick, as sketched, or the feed only? And is `MAX_STEP = 50` ticks per observed block the right pace?
+- When the mandate names a new curator mid-epoch, the running epoch's record and fee go to the curator at its open, at that epoch's rate. Should `executeMandate` close the epoch instead, at the cost of needing a live oracle to change the mandate?
+- The pool opens at the oracle price, but while it holds no liquidity (before the first rebalance, or after `pullToIdle`) anyone can move spot for free, and the curator must move it back inside the gate before deploying. Is a zero-cost nudge in the curator's own transaction acceptable for the demo?
+- The venue's hooks run arbitrary code during the swap leg. The transient lock covers Charter. Should `validate` also require a hookless venue for the MVP?
+- `drawdown` is NAV per share below the curator's high-water mark at close, not the worst point inside the epoch. Is the end-of-epoch figure enough for the track record?
+- First-deposit share count: `sqrt(amount0 * amount1)` with a fallback for a single-sided seed, or something simpler?
+- `owner`, `guardian` and `timelock` are immutable. The demo wants a timelock of minutes; is a second deployment with a short timelock acceptable for the video?
+
+## Next implementation step
+
+Fill in `ShareMath`, `Valuation.amountsAt` / `quote`, `_openEpoch`, and `Charter.deposit` / `withdraw` (seed, slices, claims, the `Deposit` and `Withdraw` unlock ops). Then `_seedVault()` passes, every stub's failure moves to its own subject, and `test_gallery_pumpThenDeposit_mintsNoExcessShares` is the first to go green.

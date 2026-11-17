@@ -5,15 +5,11 @@ import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 
 import {BaseScript} from "./base/BaseScript.sol";
 
+import {Charter} from "../src/Charter.sol";
+
 contract SwapScript is BaseScript {
     function run() external {
-        PoolKey memory poolKey = PoolKey({
-            currency0: currency0,
-            currency1: currency1,
-            fee: 3000,
-            tickSpacing: 60,
-            hooks: hookContract // This must match the pool
-        });
+        PoolKey memory poolKey = Charter(address(hookContract)).poolKey();
         bytes memory hookData = new bytes(0);
 
         vm.startBroadcast();
