@@ -272,9 +272,9 @@ contract Charter is ICharter, BaseHook, ERC6909, IUnlockCallback {
         returns (uint256 shares, uint256 amount0, uint256 amount1)
     {
         OraclePrice price = OraclePriceLib.read(oracle, _mandate.oracleMaxAge);
+        // A joiner must not buy into a fee that is owed but not yet minted.
+        if (totalShares > 0 && block.timestamp >= _epoch.endsAt) _settleEpoch(price);
         uint256 supply = totalShares;
-        // TODO: if (supply > 0 && block.timestamp >= _epoch.endsAt) settle first: a joiner must not buy into an
-        //       unminted fee
         (shares, amount0, amount1) = abi.decode(
             poolManager.unlock(abi.encode(Op.Deposit, msg.sender, supply, amount0Max, amount1Max)),
             (uint256, uint256, uint256)
@@ -333,10 +333,9 @@ contract Charter is ICharter, BaseHook, ERC6909, IUnlockCallback {
 
     /// @inheritdoc ICharter
     function settleEpoch() external nonReentrant returns (EpochRecord memory) {
-        // TODO: revert NoEpoch if totalShares == 0
-        // TODO: revert EpochNotEnded(_epoch.endsAt) while block.timestamp < _epoch.endsAt
-        // TODO: return _settleEpoch()
-        revert NotImplemented();
+        if (totalShares == 0) revert NoEpoch();
+        if (block.timestamp < _epoch.endsAt) revert EpochNotEnded(_epoch.endsAt);
+        return _settleEpoch(OraclePriceLib.read(oracle, _mandate.oracleMaxAge));
     }
 
     /// @inheritdoc ICharter
@@ -589,15 +588,24 @@ contract Charter is ICharter, BaseHook, ERC6909, IUnlockCallback {
 
     /// @dev The only place an epoch closes, fee shares are minted and the next epoch opens. Runs at most
     /// once per epoch: it moves `_epoch.endsAt` forward.
-    function _settleEpoch() private returns (EpochRecord memory) {
-        // TODO: price = OraclePriceLib.read(oracle, _mandate.oracleMaxAge)
-        // TODO: if the position has liquidity, unlock (Op.CollectFees)
-        // TODO: e = _epoch; record = _records[e.curator]
-        // TODO: s = ParLite.settle(e, EpochClose(Valuation.nav(holdings(), price), totalShares, price,
-        //           record.highWaterMark))
-        // TODO: _mintShares(e.curator, s.feeShares); index = record.append(s)
-        // TODO: emit EpochSettled(e.curator, index, s.record, s.feeShares); _openEpoch(price)
-        revert NotImplemented();
+    function _settleEpoch(OraclePrice price) private returns (EpochRecord memory) {
+        if (_positionLiquidity() > 0) poolManager.unlock(abi.encode(Op.CollectFees));
+        EpochState memory e = _epoch;
+        TrackRecord storage record = _records[e.curator];
+        Settlement memory s = ParLite.settle(
+            e,
+            EpochClose({
+                nav: Valuation.nav(holdings(), price),
+                supply: totalShares,
+                price: price,
+                highWaterMark: record.highWaterMark
+            })
+        );
+        if (s.feeShares > 0) _mintShares(e.curator, s.feeShares);
+        uint256 index = record.append(s);
+        emit EpochSettled(e.curator, index, s.record, s.feeShares);
+        _openEpoch(price);
+        return s.record;
     }
 
     /// @dev Copies the mandate's curator, pay terms and epoch length into the new epoch, snapshots the HODL
