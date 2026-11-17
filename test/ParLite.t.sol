@@ -24,7 +24,7 @@ import {CharterFixture} from "./utils/CharterFixture.sol";
 /// capacity from the record, epochs that exist only once funded and keep the terms they opened with.
 contract ParLiteTest is CharterFixture {
     function test_parLite_curatorEarnsNothingWhileTrailingHodl() public {
-        _seedVault();
+        _fundVault();
         uint256 navStart = charter.nav();
 
         _swapOnCharter(false, 40e18);
@@ -39,7 +39,7 @@ contract ParLiteTest is CharterFixture {
     }
 
     function test_parLite_feeOnlyAboveHighWaterMark() public {
-        _seedVault();
+        _fundVault();
 
         _washVolume(20, 5e18);
         _syncOracleToSpot();
@@ -82,7 +82,7 @@ contract ParLiteTest is CharterFixture {
     }
 
     function test_parLite_aumCapGrowsAfterNonNegativeAlphaAndFreezesAfterNegative() public {
-        _seedVault();
+        _fundVault();
         PayTerms memory pay = charter.mandate().pay;
         assertEq(charter.aumCap(), pay.aumCapBase, "a curator with no record starts at the base cap");
 
@@ -110,7 +110,7 @@ contract ParLiteTest is CharterFixture {
     }
 
     function test_parLite_settleEpochIsPermissionlessAndOnlyAfterEpochEnds() public {
-        _seedVault();
+        _fundVault();
 
         vm.prank(stranger);
         vm.expectPartialRevert(ICharter.EpochNotEnded.selector);
@@ -137,7 +137,7 @@ contract ParLiteTest is CharterFixture {
     }
 
     function test_parLite_mandateChangeMidEpochDoesNotRepriceIt() public {
-        _seedVault();
+        _fundVault();
         PayTerms memory agreed = charter.mandate().pay;
         Mandate memory next = charter.mandate();
         next.pay.perfFeeBps = 5_000;

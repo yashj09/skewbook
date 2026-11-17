@@ -52,7 +52,7 @@ contract RolesTest is CharterFixture {
     }
 
     function test_firstDeposit_locksDeadSharesForever() public {
-        uint256 aliceShares = _seedVault();
+        uint256 aliceShares = _fundVault();
         assertEq(charter.balanceOf(address(0), SHARES), ShareMath.DEAD_SHARES, "the first deposit locks dead shares");
         assertEq(charter.totalShares(), aliceShares + ShareMath.DEAD_SHARES, "on top of the depositor's own");
 

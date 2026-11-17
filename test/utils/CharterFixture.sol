@@ -127,10 +127,17 @@ abstract contract CharterFixture is BaseTest {
         vm.stopPrank();
     }
 
-    /// @dev Alice seeds the vault and the curator deploys it around spot. Uses one rebalance of the budget.
-    function _seedVault() internal returns (uint256 aliceShares) {
+    /// @dev Alice makes the first deposit, which puts the vault's liquidity in range on the initial
+    /// range (the mandate's widest, around the opening tick). No rebalance.
+    function _fundVault() internal returns (uint256 aliceShares) {
         vm.prank(alice);
         (aliceShares,,) = charter.deposit(SEED, SEED, 0, alice);
+    }
+
+    /// @dev Alice funds the vault and the curator redeploys it around spot at `HALF_WIDTH`. Uses one
+    /// rebalance of the budget.
+    function _seedVault() internal returns (uint256 aliceShares) {
+        aliceShares = _fundVault();
         _rebalanceAroundSpot();
     }
 

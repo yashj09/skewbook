@@ -41,7 +41,7 @@ contract AttackGalleryTest is CharterFixture {
     }
 
     function test_gallery_pumpThenDeposit_mintsNoExcessShares() public {
-        uint256 aliceShares = _seedVault();
+        uint256 aliceShares = _fundVault();
         uint256 aliceDepositValue = _quote(SEED, SEED);
         uint256 attackerValueBefore = _walletValue(address(this));
 
@@ -105,7 +105,7 @@ contract AttackGalleryTest is CharterFixture {
     }
 
     function test_gallery_mandateLoosening_lpExitsBeforeItApplies() public {
-        uint256 aliceShares = _seedVault();
+        uint256 aliceShares = _fundVault();
         Mandate memory agreed = charter.mandate();
         Mandate memory loose = agreed;
         loose.maxLossBps = 5_000;

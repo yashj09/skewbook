@@ -11,7 +11,7 @@ import {CharterFixture} from "./utils/CharterFixture.sol";
 /// @notice Exit rights: no role and no dead feed can stop an LP from leaving.
 contract WithdrawNeverBlockedTest is CharterFixture {
     function test_withdraw_succeedsWhileCuratorPaused() public {
-        uint256 aliceShares = _seedVault();
+        uint256 aliceShares = _fundVault();
 
         vm.prank(guardian);
         charter.pauseCurator();
@@ -25,7 +25,7 @@ contract WithdrawNeverBlockedTest is CharterFixture {
     }
 
     function test_withdraw_succeedsWithPendingMandate() public {
-        uint256 aliceShares = _seedVault();
+        uint256 aliceShares = _fundVault();
 
         Mandate memory next = charter.mandate();
         next.pay.perfFeeBps = 3_000;
@@ -38,7 +38,7 @@ contract WithdrawNeverBlockedTest is CharterFixture {
     }
 
     function test_withdraw_succeedsWithStaleOracle() public {
-        uint256 aliceShares = _seedVault();
+        uint256 aliceShares = _fundVault();
 
         oracle.freeze();
         _endEpoch();
@@ -51,7 +51,7 @@ contract WithdrawNeverBlockedTest is CharterFixture {
     }
 
     function test_withdraw_chargesNoFee() public {
-        uint256 aliceShares = _seedVault();
+        uint256 aliceShares = _fundVault();
 
         vm.prank(alice);
         (uint256 out0, uint256 out1) = charter.withdraw(aliceShares, 0, 0, alice);
