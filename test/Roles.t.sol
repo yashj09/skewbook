@@ -8,7 +8,8 @@ import {Constants} from "@uniswap/v4-core/test/utils/Constants.sol";
 import {Actions} from "@uniswap/v4-periphery/src/libraries/Actions.sol";
 
 import {ICharter} from "../src/interfaces/ICharter.sol";
-import {Mandate, MandateLib} from "../src/libraries/MandateLib.sol";
+import {Mandate, MandateLib, SwapVenue} from "../src/libraries/MandateLib.sol";
+import {PayTerms} from "../src/libraries/ParLite.sol";
 import {ShareMath} from "../src/libraries/ShareMath.sol";
 
 import {CharterFixture} from "./utils/CharterFixture.sol";
@@ -184,6 +185,46 @@ contract RolesTest is CharterFixture {
         charter.cancelMandate();
         (, executableAt) = charter.pendingMandate();
         assertEq(executableAt, 0, "and so may the owner");
+    }
+
+    /// @dev Every field moved at once, so a field `Charter._store` forgets to copy shows up here.
+    function test_mandateWrites_keepEveryField() public {
+        Mandate memory next = Mandate({
+            curator: makeAddr("successor"),
+            pay: PayTerms({perfFeeBps: 1_500, aumCapBase: 2_000e18, aumCapStep: 700e18}),
+            epochLength: 2 days,
+            rebalanceBudget: 6,
+            cooldown: 2 hours,
+            maxDeviation: 150,
+            intraBlockDelta: 30,
+            minWidth: 180,
+            maxWidth: 6_000,
+            maxLossBps: 40,
+            oracleMaxAge: 2 hours,
+            venue: SwapVenue({fee: 3000, tickSpacing: 60, hooks: IHooks(address(0))})
+        });
+        vm.prank(owner);
+        charter.proposeMandate(next);
+        (Mandate memory pending,) = charter.pendingMandate();
+        assertEq(abi.encode(pending), abi.encode(next), "the proposal is stored whole");
+
+        vm.warp(block.timestamp + TIMELOCK);
+        charter.executeMandate();
+        assertEq(abi.encode(charter.mandate()), abi.encode(next), "and applied whole");
+
+        Mandate memory tighter = charter.mandate();
+        tighter.pay = PayTerms({perfFeeBps: 1_000, aumCapBase: 1_000e18, aumCapStep: 300e18});
+        tighter.rebalanceBudget = 5;
+        tighter.cooldown = 3 hours;
+        tighter.maxDeviation = 120;
+        tighter.intraBlockDelta = 25;
+        tighter.minWidth = 240;
+        tighter.maxWidth = 5_400;
+        tighter.maxLossBps = 30;
+        tighter.venue = SwapVenue({fee: 0, tickSpacing: 0, hooks: IHooks(address(0))});
+        vm.prank(guardian);
+        charter.tighten(tighter);
+        assertEq(abi.encode(charter.mandate()), abi.encode(tighter), "a tightening is stored whole too");
     }
 
     function _expectGuardianTightenInvalid(Mandate memory next, string memory why) internal {

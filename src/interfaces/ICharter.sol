@@ -31,6 +31,7 @@ interface ICharter {
 
     error InvalidBindings();
     error PoolBound();
+    error NotPoolManager();
     error LiquidityOnlyViaCharter();
     error Reentrancy();
     error NotCurator();
