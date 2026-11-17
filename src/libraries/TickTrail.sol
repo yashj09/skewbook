@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import {NotImplemented} from "../NotImplemented.sol";
-
 /// @notice One storage slot of price memory, written at most once per block from `beforeSwap`.
 struct Trail {
     /// The pool tick before the first swap of block `blockNumber`.
@@ -25,18 +23,20 @@ library TickTrail {
     }
 
     /// @notice Fold the pre-swap spot tick of a block's first swap into the trail.
-    /// @dev Callers skip this when `trail.blockNumber == blockNumber` (later swaps in the same block).
+    /// @dev Later swaps in the same block return `trail` unchanged, so the block-open tick is the one the
+    /// block opened at. Callers may still skip the call (and its SSTORE) when `trail.blockNumber == blockNumber`.
     function observe(Trail memory trail, int24 preSwapTick, uint48 blockNumber) internal pure returns (Trail memory) {
-        // TODO: blockOpenTick = preSwapTick; blockNumber = blockNumber
-        // TODO: truncatedTick += clamp(preSwapTick - truncatedTick, -MAX_STEP, MAX_STEP)
-        revert NotImplemented();
+        if (trail.blockNumber == blockNumber) return trail;
+        int24 step = preSwapTick - trail.truncatedTick;
+        if (step > MAX_STEP) step = MAX_STEP;
+        else if (step < -MAX_STEP) step = -MAX_STEP;
+        return Trail({blockOpenTick: preSwapTick, truncatedTick: trail.truncatedTick + step, blockNumber: blockNumber});
     }
 
     /// @notice The block-open tick as of now.
     /// @dev If no swap has hit the pool in this block the stored value is from an older block, and the
     /// true open is the current spot (liquidity changes do not move price).
     function blockOpenTick(Trail memory trail, int24 spotTick, uint48 blockNumber) internal pure returns (int24) {
-        // TODO: return trail.blockNumber == blockNumber ? trail.blockOpenTick : spotTick
-        revert NotImplemented();
+        return trail.blockNumber == blockNumber ? trail.blockOpenTick : spotTick;
     }
 }
