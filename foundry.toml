@@ -2,7 +2,7 @@
 bytecode_hash = "none"
 evm_version = "cancun"
 ffi = true
-fs_permissions = [{access = "read-write", path = ".forge-snapshots/"}]
+fs_permissions = [{access = "read-write", path = ".forge-snapshots/"}, {access = "read-write", path = "replay/out/"}]
 libs = ["lib"]
 # Charter is one contract by design; without the optimizer it will not fit EIP-170 once the stubs are filled.
 optimizer = true
