@@ -43,16 +43,16 @@
 <text x="349.1" y="782.0" font-size="13" fill="#52514e" text-anchor="middle" font-weight="400">6</text>
 <text x="392.0" y="782.0" font-size="13" fill="#52514e" text-anchor="middle" font-weight="400">7</text>
 <text x="242.0" y="806.0" font-size="13" fill="#52514e" text-anchor="middle" font-weight="400">day (epoch close)</text>
-<polyline points="92.0,395.7 134.9,369.9 177.7,318.5 220.6,340.6 263.4,701.3 306.3,605.5 349.1,557.9 392.0,707.1" fill="none" stroke="#52514e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="92.0,395.7 134.9,369.8 177.7,318.3 220.6,340.2 263.4,700.6 306.3,604.5 349.1,556.7 392.0,705.7" fill="none" stroke="#52514e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="92.0" cy="395.7" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 0: 0.00 USDC</title></circle>
-<circle cx="134.9" cy="369.9" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 1: 0.35 USDC</title></circle>
-<circle cx="177.7" cy="318.5" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 2: 1.06 USDC</title></circle>
-<circle cx="220.6" cy="340.6" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 3: 0.76 USDC</title></circle>
-<circle cx="263.4" cy="701.3" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 4: −4.19 USDC</title></circle>
-<circle cx="306.3" cy="605.5" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 5: −2.88 USDC</title></circle>
-<circle cx="349.1" cy="557.9" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 6: −2.23 USDC</title></circle>
-<circle cx="392.0" cy="707.1" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 7: −4.27 USDC</title></circle>
-<polyline points="92.0,395.7 134.9,393.8 177.7,391.3 220.6,387.4 263.4,382.9 306.3,375.7 349.1,372.4 392.0,369.6" fill="none" stroke="#eb6834" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="134.9" cy="369.8" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 1: 0.36 USDC</title></circle>
+<circle cx="177.7" cy="318.3" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 2: 1.06 USDC</title></circle>
+<circle cx="220.6" cy="340.2" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 3: 0.76 USDC</title></circle>
+<circle cx="263.4" cy="700.6" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 4: −4.18 USDC</title></circle>
+<circle cx="306.3" cy="604.5" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 5: −2.87 USDC</title></circle>
+<circle cx="349.1" cy="556.7" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 6: −2.21 USDC</title></circle>
+<circle cx="392.0" cy="705.7" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 7: −4.26 USDC</title></circle>
+<polyline points="92.0,395.7 134.9,393.8 177.7,391.3 220.6,387.4 263.4,382.9 306.3,375.7 349.1,372.4 392.0,369.5" fill="none" stroke="#eb6834" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="92.0" cy="395.7" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 0: 0.00 USDC</title></circle>
 <circle cx="134.9" cy="393.8" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 1: 0.03 USDC</title></circle>
 <circle cx="177.7" cy="391.3" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 2: 0.06 USDC</title></circle>
@@ -60,7 +60,7 @@
 <circle cx="263.4" cy="382.9" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 4: 0.18 USDC</title></circle>
 <circle cx="306.3" cy="375.7" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 5: 0.27 USDC</title></circle>
 <circle cx="349.1" cy="372.4" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 6: 0.32 USDC</title></circle>
-<circle cx="392.0" cy="369.6" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 7: 0.36 USDC</title></circle>
+<circle cx="392.0" cy="369.5" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 7: 0.36 USDC</title></circle>
 <polyline points="92.0,395.7 134.9,272.6 177.7,272.6 220.6,272.6 263.4,272.6 306.3,272.6 349.1,272.6 392.0,272.6" fill="none" stroke="#1baf7a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="92.0" cy="395.7" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Share-price HWM fee, day 0: 0.00 USDC</title></circle>
 <circle cx="134.9" cy="272.6" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Share-price HWM fee, day 1: 1.69 USDC</title></circle>
@@ -70,27 +70,27 @@
 <circle cx="306.3" cy="272.6" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Share-price HWM fee, day 5: 1.69 USDC</title></circle>
 <circle cx="349.1" cy="272.6" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Share-price HWM fee, day 6: 1.69 USDC</title></circle>
 <circle cx="392.0" cy="272.6" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Share-price HWM fee, day 7: 1.69 USDC</title></circle>
-<polyline points="92.0,395.7 134.9,390.6 177.7,390.6 220.6,390.6 263.4,390.6 306.3,390.6 349.1,390.6 392.0,390.6" fill="none" stroke="#2a78d6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="92.0,395.7 134.9,390.5 177.7,390.5 220.6,390.5 263.4,390.5 306.3,390.5 349.1,390.5 392.0,390.5" fill="none" stroke="#2a78d6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="92.0" cy="395.7" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 0: 0.00 USDC</title></circle>
-<circle cx="134.9" cy="390.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 1: 0.07 USDC</title></circle>
-<circle cx="177.7" cy="390.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 2: 0.07 USDC</title></circle>
-<circle cx="220.6" cy="390.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 3: 0.07 USDC</title></circle>
-<circle cx="263.4" cy="390.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 4: 0.07 USDC</title></circle>
-<circle cx="306.3" cy="390.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 5: 0.07 USDC</title></circle>
-<circle cx="349.1" cy="390.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 6: 0.07 USDC</title></circle>
-<circle cx="392.0" cy="390.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 7: 0.07 USDC</title></circle>
+<circle cx="134.9" cy="390.5" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 1: 0.07 USDC</title></circle>
+<circle cx="177.7" cy="390.5" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 2: 0.07 USDC</title></circle>
+<circle cx="220.6" cy="390.5" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 3: 0.07 USDC</title></circle>
+<circle cx="263.4" cy="390.5" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 4: 0.07 USDC</title></circle>
+<circle cx="306.3" cy="390.5" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 5: 0.07 USDC</title></circle>
+<circle cx="349.1" cy="390.5" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 6: 0.07 USDC</title></circle>
+<circle cx="392.0" cy="390.5" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 7: 0.07 USDC</title></circle>
 <polyline points="398.0,272.6 408.0,272.6" fill="none" stroke="#8a8983" stroke-width="1"/>
 <text x="414.0" y="269.6" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">Share-price HWM fee</text>
 <text x="414.0" y="286.6" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">1.69</text>
-<polyline points="398.0,369.6 408.0,369.6" fill="none" stroke="#8a8983" stroke-width="1"/>
-<text x="414.0" y="366.6" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">5% of gross fees</text>
-<text x="414.0" y="383.6" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">0.36</text>
-<polyline points="398.0,390.6 408.0,403.6" fill="none" stroke="#8a8983" stroke-width="1"/>
-<text x="414.0" y="400.6" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">Charter fee</text>
-<text x="414.0" y="417.6" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">0.07</text>
-<polyline points="398.0,707.1 408.0,707.1" fill="none" stroke="#8a8983" stroke-width="1"/>
-<text x="414.0" y="704.1" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">LP minus HODL</text>
-<text x="414.0" y="721.1" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">−4.27</text>
+<polyline points="398.0,369.5 408.0,369.5" fill="none" stroke="#8a8983" stroke-width="1"/>
+<text x="414.0" y="366.5" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">5% of gross fees</text>
+<text x="414.0" y="383.5" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">0.36</text>
+<polyline points="398.0,390.5 408.0,403.5" fill="none" stroke="#8a8983" stroke-width="1"/>
+<text x="414.0" y="400.5" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">Charter fee</text>
+<text x="414.0" y="417.5" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">0.07</text>
+<polyline points="398.0,705.7 408.0,705.7" fill="none" stroke="#8a8983" stroke-width="1"/>
+<text x="414.0" y="702.7" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">LP minus HODL</text>
+<text x="414.0" y="719.7" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">−4.26</text>
 <text x="555.0" y="188.0" font-size="20" fill="#0b0b0b" text-anchor="start" font-weight="600">Narrow churn</text>
 <text x="555.0" y="212.0" font-size="14" fill="#52514e" text-anchor="start" font-weight="400">±1%, re-centred on every exit</text>
 <line x1="607.0" y1="760.0" x2="907.0" y2="760.0" stroke="#e6e5e1" stroke-width="1"/>
@@ -114,22 +114,22 @@
 <text x="864.1" y="782.0" font-size="13" fill="#52514e" text-anchor="middle" font-weight="400">6</text>
 <text x="907.0" y="782.0" font-size="13" fill="#52514e" text-anchor="middle" font-weight="400">7</text>
 <text x="757.0" y="806.0" font-size="13" fill="#52514e" text-anchor="middle" font-weight="400">day (epoch close)</text>
-<polyline points="607.0,352.0 649.9,351.6 692.7,397.7 735.6,432.9 778.4,423.2 821.3,541.1 864.1,521.1 907.0,682.2" fill="none" stroke="#52514e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="607.0,352.0 649.9,351.6 692.7,397.7 735.6,432.8 778.4,423.1 821.3,541.0 864.1,521.0 907.0,682.1" fill="none" stroke="#52514e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="607.0" cy="352.0" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 0: 0.00 USDC</title></circle>
 <circle cx="649.9" cy="351.6" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 1: 0.08 USDC</title></circle>
-<circle cx="692.7" cy="397.7" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 2: −8.96 USDC</title></circle>
-<circle cx="735.6" cy="432.9" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 3: −15.85 USDC</title></circle>
-<circle cx="778.4" cy="423.2" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 4: −13.95 USDC</title></circle>
-<circle cx="821.3" cy="541.1" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 5: −37.08 USDC</title></circle>
-<circle cx="864.1" cy="521.1" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 6: −33.16 USDC</title></circle>
-<circle cx="907.0" cy="682.2" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 7: −64.74 USDC</title></circle>
+<circle cx="692.7" cy="397.7" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 2: −8.95 USDC</title></circle>
+<circle cx="735.6" cy="432.8" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 3: −15.85 USDC</title></circle>
+<circle cx="778.4" cy="423.1" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 4: −13.94 USDC</title></circle>
+<circle cx="821.3" cy="541.0" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 5: −37.07 USDC</title></circle>
+<circle cx="864.1" cy="521.0" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 6: −33.14 USDC</title></circle>
+<circle cx="907.0" cy="682.1" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 7: −64.72 USDC</title></circle>
 <polyline points="607.0,352.0 649.9,347.3 692.7,341.5 735.6,332.2 778.4,321.6 821.3,305.1 864.1,297.5 907.0,291.1" fill="none" stroke="#eb6834" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="607.0" cy="352.0" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 0: 0.00 USDC</title></circle>
 <circle cx="649.9" cy="347.3" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 1: 0.92 USDC</title></circle>
 <circle cx="692.7" cy="341.5" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 2: 2.06 USDC</title></circle>
 <circle cx="735.6" cy="332.2" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 3: 3.88 USDC</title></circle>
 <circle cx="778.4" cy="321.6" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 4: 5.96 USDC</title></circle>
-<circle cx="821.3" cy="305.1" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 5: 9.20 USDC</title></circle>
+<circle cx="821.3" cy="305.1" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 5: 9.21 USDC</title></circle>
 <circle cx="864.1" cy="297.5" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 6: 10.69 USDC</title></circle>
 <circle cx="907.0" cy="291.1" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 7: 11.93 USDC</title></circle>
 <polyline points="607.0,352.0 649.9,343.7 692.7,343.7 735.6,343.7 778.4,343.7 821.3,343.7 864.1,343.7 907.0,343.7" fill="none" stroke="#1baf7a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
@@ -159,9 +159,9 @@
 <polyline points="913.0,351.9 923.0,377.7" fill="none" stroke="#8a8983" stroke-width="1"/>
 <text x="929.0" y="374.7" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">Charter fee</text>
 <text x="929.0" y="391.7" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">0.02</text>
-<polyline points="913.0,682.2 923.0,682.2" fill="none" stroke="#8a8983" stroke-width="1"/>
-<text x="929.0" y="679.2" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">LP minus HODL</text>
-<text x="929.0" y="696.2" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">−64.74</text>
+<polyline points="913.0,682.1 923.0,682.1" fill="none" stroke="#8a8983" stroke-width="1"/>
+<text x="929.0" y="679.1" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">LP minus HODL</text>
+<text x="929.0" y="696.1" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">−64.72</text>
 <text x="1070.0" y="188.0" font-size="20" fill="#0b0b0b" text-anchor="start" font-weight="600">Moderate curator</text>
 <text x="1070.0" y="212.0" font-size="14" fill="#52514e" text-anchor="start" font-weight="400">±5%, at most one re-centre per day</text>
 <line x1="1122.0" y1="760.0" x2="1422.0" y2="760.0" stroke="#e6e5e1" stroke-width="1"/>
@@ -183,15 +183,15 @@
 <text x="1379.1" y="782.0" font-size="13" fill="#52514e" text-anchor="middle" font-weight="400">6</text>
 <text x="1422.0" y="782.0" font-size="13" fill="#52514e" text-anchor="middle" font-weight="400">7</text>
 <text x="1272.0" y="806.0" font-size="13" fill="#52514e" text-anchor="middle" font-weight="400">day (epoch close)</text>
-<polyline points="1122.0,505.0 1164.9,438.1 1207.7,304.3 1250.6,400.2 1293.4,506.4 1336.3,596.4 1379.1,588.2 1422.0,755.8" fill="none" stroke="#52514e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="1122.0,505.0 1164.9,438.0 1207.7,304.2 1250.6,400.0 1293.4,506.1 1336.3,596.0 1379.1,587.8 1422.0,755.3" fill="none" stroke="#52514e" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="1122.0" cy="505.0" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 0: 0.00 USDC</title></circle>
-<circle cx="1164.9" cy="438.1" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 1: 2.62 USDC</title></circle>
-<circle cx="1207.7" cy="304.3" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 2: 7.87 USDC</title></circle>
-<circle cx="1250.6" cy="400.2" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 3: 4.11 USDC</title></circle>
-<circle cx="1293.4" cy="506.4" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 4: −0.05 USDC</title></circle>
-<circle cx="1336.3" cy="596.4" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 5: −3.58 USDC</title></circle>
-<circle cx="1379.1" cy="588.2" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 6: −3.26 USDC</title></circle>
-<circle cx="1422.0" cy="755.8" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 7: −9.83 USDC</title></circle>
+<circle cx="1164.9" cy="438.0" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 1: 2.63 USDC</title></circle>
+<circle cx="1207.7" cy="304.2" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 2: 7.87 USDC</title></circle>
+<circle cx="1250.6" cy="400.0" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 3: 4.12 USDC</title></circle>
+<circle cx="1293.4" cy="506.1" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 4: −0.04 USDC</title></circle>
+<circle cx="1336.3" cy="596.0" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 5: −3.57 USDC</title></circle>
+<circle cx="1379.1" cy="587.8" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 6: −3.25 USDC</title></circle>
+<circle cx="1422.0" cy="755.3" r="4" fill="#52514e" stroke="#fcfcfb" stroke-width="2"><title>LP minus HODL, day 7: −9.81 USDC</title></circle>
 <polyline points="1122.0,505.0 1164.9,500.0 1207.7,493.6 1250.6,483.4 1293.4,471.7 1336.3,453.3 1379.1,444.8 1422.0,437.4" fill="none" stroke="#eb6834" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="1122.0" cy="505.0" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 0: 0.00 USDC</title></circle>
 <circle cx="1164.9" cy="500.0" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"><title>5% of gross fees, day 1: 0.20 USDC</title></circle>
@@ -212,13 +212,13 @@
 <circle cx="1422.0" cy="450.3" r="4" fill="#1baf7a" stroke="#fcfcfb" stroke-width="2"><title>Share-price HWM fee, day 7: 2.14 USDC</title></circle>
 <polyline points="1122.0,505.0 1164.9,491.6 1207.7,491.6 1250.6,491.6 1293.4,491.6 1336.3,491.6 1379.1,491.6 1422.0,491.6" fill="none" stroke="#2a78d6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="1122.0" cy="505.0" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 0: 0.00 USDC</title></circle>
-<circle cx="1164.9" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 1: 0.52 USDC</title></circle>
-<circle cx="1207.7" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 2: 0.52 USDC</title></circle>
-<circle cx="1250.6" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 3: 0.52 USDC</title></circle>
-<circle cx="1293.4" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 4: 0.52 USDC</title></circle>
-<circle cx="1336.3" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 5: 0.52 USDC</title></circle>
-<circle cx="1379.1" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 6: 0.52 USDC</title></circle>
-<circle cx="1422.0" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 7: 0.52 USDC</title></circle>
+<circle cx="1164.9" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 1: 0.53 USDC</title></circle>
+<circle cx="1207.7" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 2: 0.53 USDC</title></circle>
+<circle cx="1250.6" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 3: 0.53 USDC</title></circle>
+<circle cx="1293.4" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 4: 0.53 USDC</title></circle>
+<circle cx="1336.3" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 5: 0.53 USDC</title></circle>
+<circle cx="1379.1" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 6: 0.53 USDC</title></circle>
+<circle cx="1422.0" cy="491.6" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"><title>Charter fee, day 7: 0.53 USDC</title></circle>
 <polyline points="1428.0,437.4 1438.0,437.4" fill="none" stroke="#8a8983" stroke-width="1"/>
 <text x="1444.0" y="434.4" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">5% of gross fees</text>
 <text x="1444.0" y="451.4" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">2.65</text>
@@ -227,10 +227,10 @@
 <text x="1444.0" y="485.4" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">2.14</text>
 <polyline points="1428.0,491.6 1438.0,505.4" fill="none" stroke="#8a8983" stroke-width="1"/>
 <text x="1444.0" y="502.4" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">Charter fee</text>
-<text x="1444.0" y="519.4" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">0.52</text>
-<polyline points="1428.0,755.8 1438.0,755.8" fill="none" stroke="#8a8983" stroke-width="1"/>
-<text x="1444.0" y="752.8" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">LP minus HODL</text>
-<text x="1444.0" y="769.8" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">−9.83</text>
+<text x="1444.0" y="519.4" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">0.53</text>
+<polyline points="1428.0,755.3 1438.0,755.3" fill="none" stroke="#8a8983" stroke-width="1"/>
+<text x="1444.0" y="752.3" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">LP minus HODL</text>
+<text x="1444.0" y="769.3" font-size="15" fill="#0b0b0b" text-anchor="start" font-weight="600" style="font-variant-numeric: tabular-nums">−9.81</text>
 <text x="40.0" y="854.0" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">Model: a 1,000 USDC vault added to the recorded pool, fees pro rata to its share of active liquidity; no price impact, gas or MEV. Fees are paid as shares at each close. Charter = ParLite.settle; both performance fees at 20%.</text>
 <text x="40.0" y="874.0" font-size="13" fill="#52514e" text-anchor="start" font-weight="400">LP minus HODL = vault NAV minus the opening 50/50 basket at the same price, before curator fees. Method, assumptions and biases: replay/BACKTEST.md.</text>
 </svg>

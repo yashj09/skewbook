@@ -147,7 +147,9 @@ class Vault:
         self.idle0, self.idle1 = a0, a1
         self.liquidity, self.tick_lower, self.tick_upper = 0, 0, 0
         self.sqrt_lower = self.sqrt_upper = 0
-        self.owed0 = self.owed1 = 0  # fees accrued to the position, not yet collected
+        # Fees accrued to the position and not yet collected, in X128 like v4's fee growth, so a small
+        # share of a small swap is not floored away swap by swap.
+        self.owed0_x128 = self.owed1_x128 = 0
         self.reset_epoch()
 
     def reset_epoch(self):
@@ -161,12 +163,14 @@ class Vault:
         return self.idle0 + p0, self.idle1 + p1
 
     def collect(self):
-        self.idle0 += self.owed0
-        self.idle1 += self.owed1
-        self.owed0 = self.owed1 = 0
-
-    def in_range(self, tick):
-        return self.liquidity > 0 and self.tick_lower <= tick < self.tick_upper
+        """Move whole owed units to idle; they count as this epoch's fees, as Charter counts collected fees."""
+        owed0, owed1 = self.owed0_x128 >> 128, self.owed1_x128 >> 128
+        self.owed0_x128 -= owed0 << 128
+        self.owed1_x128 -= owed1 << 128
+        self.idle0 += owed0
+        self.idle1 += owed1
+        self.fees0 += owed0
+        self.fees1 += owed1
 
     def accrue(self, pre, post, in0, fee_amount, pool_liquidity):
         """Credit this swap's fee share. The swap moved the price pre -> post; liquidity is the pool's
@@ -190,13 +194,11 @@ class Vault:
             if hi <= lo:
                 return
             num, den = hi - lo, post - pre
-        earned = fee_amount * num * lv // (den * (pool_liquidity + lv))
+        earned_x128 = (fee_amount * num * lv << 128) // (den * (pool_liquidity + lv))
         if in0:
-            self.owed0 += earned
-            self.fees0 += earned
+            self.owed0_x128 += earned_x128
         else:
-            self.owed1 += earned
-            self.fees1 += earned
+            self.owed1_x128 += earned_x128
         self.in_range_swaps += 1
 
     def recentre(self, sp, tick, fee_pips):
