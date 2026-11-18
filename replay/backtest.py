@@ -36,13 +36,13 @@ DEFAULT_CAPITAL_USDC = 1_000  # split 50/50 by value at the opening price; see B
 # name, half-width in ticks, re-centre policy
 STRATEGIES = [
     ("wide", 4_000, "never"),  # 1.0001^4000 = 1.49: about -33% to +49%; never leaves range this week
-    ("narrow", 100, "on_exit"),  # +-1.0%
-    ("moderate", 490, "once_per_epoch"),  # +-5.0%
+    ("narrow", 100, "on_exit"),  # 1.0001^100 = 1.010
+    ("moderate", 490, "once_per_epoch"),  # 1.0001^490 = 1.050
 ]
 LABELS = {
     "wide": "Wide passive (-33%/+49%, never rebalanced)",
-    "narrow": "Narrow churn (+-1%, re-centred on every exit)",
-    "moderate": "Moderate curator (+-5%, at most one re-centre per day)",
+    "narrow": "Narrow churn (\u00b11%, re-centred on every exit)",
+    "moderate": "Moderate curator (\u00b15%, at most one re-centre per day)",
 }
 
 

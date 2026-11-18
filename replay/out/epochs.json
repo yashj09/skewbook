@@ -220,7 +220,7 @@
     },
     {
       "name": "narrow",
-      "label": "Narrow churn (+-1%, re-centred on every exit)",
+      "label": "Narrow churn (\u00b11%, re-centred on every exit)",
       "halfWidthTicks": 100,
       "policy": "on_exit",
       "epochs": [
@@ -417,7 +417,7 @@
     },
     {
       "name": "moderate",
-      "label": "Moderate curator (+-5%, at most one re-centre per day)",
+      "label": "Moderate curator (\u00b15%, at most one re-centre per day)",
       "halfWidthTicks": 490,
       "policy": "once_per_epoch",
       "epochs": [
