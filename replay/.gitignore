@@ -1,3 +1,5 @@
 *.part
 *.part.state
 *.json.state
+# The root .gitignore drops every out/ directory; the replay outputs are the evidence, so keep them.
+!out/
