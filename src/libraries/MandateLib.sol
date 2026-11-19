@@ -33,9 +33,10 @@ struct Mandate {
     uint16 rebalanceBudget;
     /// Seconds between rebalances.
     uint32 cooldown;
-    /// Ticks. Bounds |spot - oracle| and |spot - truncated|.
+    /// Ticks. Bounds |spot - oracle| on every deposit and rebalance, and |spot - truncated| on a rebalance
+    /// with liquidity at spot.
     uint24 maxDeviation;
-    /// Ticks. Bounds |spot - blockOpen|.
+    /// Ticks. Bounds |spot - blockOpen| on a rebalance with liquidity at spot.
     uint24 intraBlockDelta;
     /// Ticks. tickUpper - tickLower must lie in [minWidth, maxWidth].
     int24 minWidth;
@@ -63,6 +64,8 @@ struct RebalanceSnapshot {
     int24 tickSpacing;
     /// The swap leg's input; 0 for a swapless re-range.
     uint128 swapAmountIn;
+    /// The pool's in-range liquidity at spot. 0 when no position covers spot (all idle, or out of range).
+    uint128 activeLiquidity;
 }
 
 /// @notice Every mandate rule as a pure function. The hook gathers observations and applies effects;
@@ -86,10 +89,13 @@ library MandateLib {
     /// @dev Runs on every write of a mandate: the constructor's, the owner's and the guardian's. A zero
     /// budget, epoch length or oracle age, or crossed widths, would brick rebalancing, deposits or
     /// settlement. A vesting term of 1 to `ParLite.MAX_VEST_EPOCHS` keeps the escrow, and so the work in
-    /// every settlement, bounded. A spacing below 1 is refused before the width checks divide by it.
+    /// every settlement, bounded. A settlement grace of 1 second to `ParLite.MAX_SETTLEMENT_GRACE` keeps the
+    /// window in which a settler picks the closing price short. A spacing below 1 is refused before the
+    /// width checks divide by it.
     function validate(Mandate memory m, int24 tickSpacing) public pure {
         bool valid = tickSpacing > 0 && m.curator != address(0) && m.pay.perfFeeBps <= 10_000 && m.pay.vestEpochs >= 1
-            && m.pay.vestEpochs <= ParLite.MAX_VEST_EPOCHS && m.epochLength > 0 && m.rebalanceBudget >= 1
+            && m.pay.vestEpochs <= ParLite.MAX_VEST_EPOCHS && m.pay.settlementGrace > 0
+            && m.pay.settlementGrace <= ParLite.MAX_SETTLEMENT_GRACE && m.epochLength > 0 && m.rebalanceBudget >= 1
             && m.oracleMaxAge > 0 && m.minWidth > 0 && m.minWidth <= m.maxWidth && m.minWidth % tickSpacing == 0
             && m.maxWidth % tickSpacing == 0 && m.maxLossBps <= 10_000
             && (m.venue.tickSpacing == 0 || _isLegalPool(m.venue));
@@ -126,7 +132,8 @@ library MandateLib {
     /// @dev The guardian's whole authority. A field added to `Mandate` must be added here, or the
     /// guardian can change it freely: compare all fields explicitly, no default branch.
     /// The venue may only stay as it is or become swapless: any other venue is a different counterparty.
-    /// A longer `vestEpochs` holds the curator's pay at risk for longer, so it is the stricter one.
+    /// A longer `vestEpochs` holds the curator's pay at risk for longer, so it is the stricter one. A shorter
+    /// `settlementGrace` leaves the curator less room to pick the closing price, so it is the stricter one.
     /// `oracleMaxAge` is fixed: deposits and settlement read the feed too, so a shorter age than the feed's
     /// heartbeat would let the guardian stop them, not just the curator.
     function tightens(Mandate memory current, Mandate memory next) public pure returns (bool) {
@@ -134,6 +141,7 @@ library MandateLib {
             && (next.venue.tickSpacing == 0 || _sameVenue(current.venue, next.venue))
             && next.pay.perfFeeBps <= current.pay.perfFeeBps && next.pay.aumCapBase <= current.pay.aumCapBase
             && next.pay.aumCapStep <= current.pay.aumCapStep && next.pay.vestEpochs >= current.pay.vestEpochs
+            && next.pay.settlementGrace <= current.pay.settlementGrace
             && next.rebalanceBudget <= current.rebalanceBudget && next.cooldown >= current.cooldown
             && next.maxDeviation <= current.maxDeviation && next.intraBlockDelta <= current.intraBlockDelta
             && next.minWidth >= current.minWidth && next.maxWidth <= current.maxWidth
@@ -149,6 +157,9 @@ library MandateLib {
     /// `MisalignedRange`, `SwapLegNotAllowed`. The first rebalance (`lastRebalanceAt == 0`) has no cooldown.
     /// @dev A rebalance after `endsAt` would spend a closed epoch's budget and move the NAV it is scored on;
     /// `settleEpoch` opens the next one first. With no epoch yet (`epochEndsAt == 0`) there is nothing to move.
+    /// With no liquidity at spot a swap costs nothing and says nothing about price, so the trail does not
+    /// follow it (`Charter.beforeSwap`) and only the feed binds: anyone can move spot for free, and the
+    /// curator must be able to move it back inside the feed gate and rebalance in the same transaction.
     function checkRebalance(Mandate memory m, RebalanceSnapshot memory s) public pure {
         if (s.timestamp >= s.epochEndsAt) revert EpochOverdue(s.epochEndsAt);
         if (s.lastRebalanceAt != 0) {
@@ -156,14 +167,12 @@ library MandateLib {
             if (s.timestamp < readyAt) revert Cooldown(readyAt);
         }
         if (s.rebalancesThisEpoch >= m.rebalanceBudget) revert Budget(s.rebalancesThisEpoch, m.rebalanceBudget);
-        if (_distance(s.spotTick, s.oracleTick) > m.maxDeviation) {
-            revert OracleDeviation(s.spotTick, s.oracleTick, m.maxDeviation);
-        }
-        if (_distance(s.spotTick, s.truncatedTick) > m.maxDeviation) {
-            revert OracleDeviation(s.spotTick, s.truncatedTick, m.maxDeviation);
-        }
-        if (_distance(s.spotTick, s.blockOpenTick) > m.intraBlockDelta) {
-            revert IntraBlockMove(s.spotTick, s.blockOpenTick, m.intraBlockDelta);
+        checkSpot(m.maxDeviation, s.spotTick, s.oracleTick);
+        if (s.activeLiquidity > 0) {
+            checkSpot(m.maxDeviation, s.spotTick, s.truncatedTick);
+            if (_distance(s.spotTick, s.blockOpenTick) > m.intraBlockDelta) {
+                revert IntraBlockMove(s.spotTick, s.blockOpenTick, m.intraBlockDelta);
+            }
         }
         int24 width = s.tickUpper - s.tickLower;
         if (width < m.minWidth || width > m.maxWidth) revert Width(width, m.minWidth, m.maxWidth);
@@ -173,6 +182,14 @@ library MandateLib {
         // Before the trade: a swapless venue's key names a pool that can never exist.
         if (s.swapAmountIn > 0 && m.venue.tickSpacing == 0) revert SwapLegNotAllowed();
         // Stretch (skew cap on idle inventory) would be a post-trade check next to checkSwapLeg.
+    }
+
+    /// @notice Reverts `OracleDeviation` unless `spotTick` is within `maxDeviation` ticks of `referenceTick`.
+    /// @dev The one statement of the price gate, for every deposit and every rebalance.
+    function checkSpot(uint24 maxDeviation, int24 spotTick, int24 referenceTick) internal pure {
+        if (_distance(spotTick, referenceTick) > maxDeviation) {
+            revert OracleDeviation(spotTick, referenceTick, maxDeviation);
+        }
     }
 
     function _distance(int24 a, int24 b) private pure returns (uint256) {

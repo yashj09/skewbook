@@ -5,7 +5,7 @@ import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
 
 import {ICharter} from "../src/interfaces/ICharter.sol";
 import {Mandate} from "../src/libraries/MandateLib.sol";
-import {EpochRecord, EpochState, ParLite, Tenure, Tranche} from "../src/libraries/ParLite.sol";
+import {EpochRecord, EpochState, ParLite, PayTerms, Tenure, Tranche} from "../src/libraries/ParLite.sol";
 
 import {CharterFixture} from "./utils/CharterFixture.sol";
 
@@ -127,6 +127,80 @@ contract SettlementTest is CharterFixture {
         assertEq(record.feePaid, 0, "and earns nothing");
         assertEq(_shares(curator), 0, "so nothing is minted");
         assertEq(charter.escrow().length, 0, "or escrowed");
+    }
+
+    // ---------------------------------------------------------------- settlement grace
+
+    /// @dev Fees at a flat price beat HODL, and the epoch is settled `delay` seconds after it ends.
+    function _settleProfitableEpochAfter(uint256 delay) internal returns (EpochRecord memory) {
+        _fundVault();
+        _washVolume(20, 5e18);
+        _syncOracleToSpot();
+        vm.warp(charter.epoch().endsAt + delay);
+        vm.roll(block.number + 1);
+        return charter.settleEpoch();
+    }
+
+    function test_settleEpoch_atTheLastSecondOfTheGraceIsOnTime() public {
+        PayTerms memory pay = charter.mandate().pay;
+        EpochRecord memory record = _settleProfitableEpochAfter(pay.settlementGrace);
+
+        assertGt(record.feePaid, 0, "settled `settlementGrace` seconds after the end, the epoch pays its fee");
+        assertGt(_escrowed(curator), 0, "into escrow");
+        assertEq(charter.aumCap(), uint256(pay.aumCapBase) + pay.aumCapStep, "and earns its cap step");
+    }
+
+    /// @dev One second later the same epoch pays nothing, and the gain waits for the next on-time settlement:
+    /// delay costs the curator time, and the whole fee if the gain does not last.
+    function test_settleEpoch_afterTheGracePaysNothingAndTheGainWaits() public {
+        PayTerms memory pay = charter.mandate().pay;
+        uint256 snapshot = vm.snapshotState();
+        uint256 onTimeFee = _settleProfitableEpochAfter(pay.settlementGrace).feePaid;
+        vm.revertToState(snapshot);
+
+        EpochRecord memory late = _settleProfitableEpochAfter(pay.settlementGrace + 1);
+        assertGt(late.ratioChange, 0, "the vault gained on its basket");
+        assertEq(late.feePaid, 0, "but a late settlement pays no fee");
+        assertEq(charter.escrow().length, 0, "and escrows nothing");
+        assertEq(charter.tenure().relativeHighWaterMark, ParLite.WAD, "the mark stays, so the gain is still unpaid");
+        assertEq(charter.aumCap(), pay.aumCapBase, "and a late epoch earns no cap step");
+
+        _endEpoch();
+        EpochRecord memory next = charter.settleEpoch();
+        assertEq(next.ratioChange, 0, "nothing moved since");
+        assertEq(next.feePaid, onTimeFee, "the next on-time settlement pays the fee the gain earned");
+        assertGt(_escrowed(curator), 0, "into escrow");
+    }
+
+    function test_settleEpoch_afterTheGraceReleasesNothingUntilTheNextOnTimeOne() public {
+        Mandate memory m = charter.mandate();
+        m.pay.vestEpochs = 1;
+        _replaceMandate(m);
+        _settleProfitableEpochAfter(0);
+        uint256 escrowed = _escrowed(curator);
+        assertEq(charter.escrow()[0].vestsAt, 1, "the fee vests at the next settlement");
+
+        vm.warp(charter.epoch().endsAt + m.pay.settlementGrace + 1);
+        charter.settleEpoch();
+        assertEq(_shares(curator), 0, "a late settlement releases nothing");
+        assertEq(_escrowed(curator), escrowed, "the due tranche stays in escrow, exposed to clawback");
+
+        _endEpoch();
+        charter.settleEpoch();
+        assertEq(_shares(curator), escrowed, "the next on-time settlement releases it whole");
+        assertEq(charter.escrow().length, 0, "and empties the escrow");
+    }
+
+    function test_settleEpoch_afterTheGraceStillClawsBack() public {
+        _settleProfitableEpochAfter(0);
+        assertGt(_escrowed(curator), 0, "a fee is in escrow");
+
+        _swapOnCharter(true, 40e18);
+        _syncOracleToSpot();
+        vm.warp(charter.epoch().endsAt + charter.epoch().pay.settlementGrace + 1);
+        charter.settleEpoch();
+        assertEq(_escrowed(curator), 0, "a late settlement claws back the fee whose gain is gone");
+        assertEq(_shares(curator), 0, "and releases none of it");
     }
 
     /// @dev The tenure's basket for every share outstanding now, at the oracle, rounded as `ParLite` rounds.

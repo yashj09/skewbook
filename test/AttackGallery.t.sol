@@ -40,15 +40,24 @@ contract AttackGalleryTest is CharterFixture {
         charter.rebalance(tickLower, tickUpper, _noSwap());
     }
 
+    /// @dev A pump past the feed gate stops the deposit outright. A pump inside it lets the deposit through,
+    /// and the in-kind slice leaves the pumper nothing to take.
     function test_gallery_pumpThenDeposit_mintsNoExcessShares() public {
         uint256 aliceShares = _fundVault();
         uint256 aliceDepositValue = _quote(SEED, SEED);
-        uint256 attackerValueBefore = _walletValue(address(this));
+        uint24 maxDeviation = charter.mandate().maxDeviation;
 
         uint256 pumpedOut = _swapOnCharter(false, 30e18);
-        assertGt(
-            _distance(_spotTick(), _oracleTick()), charter.mandate().maxDeviation, "spot is pumped away from the oracle"
-        );
+        assertGt(_distance(_spotTick(), _oracleTick()), maxDeviation, "spot is pumped away from the oracle");
+        vm.expectPartialRevert(MandateLib.OracleDeviation.selector);
+        charter.deposit(50e18, 50e18, 0, address(this));
+        _swapOnCharter(true, pumpedOut);
+
+        uint256 attackerValueBefore = _walletValue(address(this));
+        pumpedOut = _swapOnCharter(false, 1.8e18);
+        uint24 pushed = _distance(_spotTick(), _oracleTick());
+        assertGt(pushed, maxDeviation * 3 / 4, "a pump close to the gate");
+        assertLe(pushed, maxDeviation, "and inside it");
         (uint256 attackerShares,,) = charter.deposit(50e18, 50e18, 0, address(this));
         assertGt(attackerShares, 0, "the deposit at the pumped price went through");
         _swapOnCharter(true, pumpedOut);

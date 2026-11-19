@@ -23,6 +23,27 @@ contract OraclePriceUnitTest is Test {
         return (price.sqrtPriceX96(), price.tick());
     }
 
+    function test_mockOracle_onlyItsDeployerMovesIt() public {
+        assertEq(feed.owner(), address(this), "the deployer owns the mock");
+        address stranger = makeAddr("stranger");
+        vm.startPrank(stranger);
+        vm.expectRevert(MockOracle.NotOwner.selector);
+        feed.setTick(0);
+        vm.expectRevert(MockOracle.NotOwner.selector);
+        feed.setSqrtPriceX96(1 << 96);
+        vm.expectRevert(MockOracle.NotOwner.selector);
+        feed.freeze();
+        vm.expectRevert(MockOracle.NotOwner.selector);
+        feed.unfreeze();
+        vm.stopPrank();
+        (uint160 sqrtPriceX96,) = feed.latestPrice();
+        assertEq(sqrtPriceX96, TickMath.getSqrtPriceAtTick(600), "nobody else moved the price");
+
+        feed.setTick(0);
+        (sqrtPriceX96,) = feed.latestPrice();
+        assertEq(sqrtPriceX96, 1 << 96, "the deployer does");
+    }
+
     function test_read_freshFeedPasses() public view {
         (uint160 sqrtPriceX96, int24 tick) = this.read(feed, MAX_AGE);
         assertEq(sqrtPriceX96, TickMath.getSqrtPriceAtTick(600), "the feed's price, unchanged");

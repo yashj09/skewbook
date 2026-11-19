@@ -2,11 +2,13 @@
 pragma solidity ^0.8.26;
 
 import {IERC20} from "forge-std/interfaces/IERC20.sol";
+import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 
 import {Charter} from "../src/Charter.sol";
-import {Mandate} from "../src/libraries/MandateLib.sol";
+import {ICharter} from "../src/interfaces/ICharter.sol";
+import {Mandate, MandateLib} from "../src/libraries/MandateLib.sol";
 import {Holdings, ShareMath} from "../src/libraries/ShareMath.sol";
 
 import {CharterFixture} from "./utils/CharterFixture.sol";
@@ -80,7 +82,9 @@ contract VaultTest is CharterFixture {
     }
 
     /// @dev The test contract is the depositor and the market. Whether it pushes spot before depositing and
-    /// unwinds after, or deposits and then pushes, it ends no richer at the oracle.
+    /// unwinds after, or deposits and then pushes, it ends no richer at the oracle. The feed gate is opened so
+    /// this holds at any spot, not only within `maxDeviation`: it is the in-kind slice that leaves nothing to
+    /// take.
     function testFuzz_depositAroundAPricePush_endsNoRicher(
         uint256 amount0Max,
         uint256 amount1Max,
@@ -88,6 +92,7 @@ contract VaultTest is CharterFixture {
         bool zeroForOne,
         bool pushFirst
     ) public {
+        _openFeedGate();
         _fundVault();
         amount0Max = bound(amount0Max, 1e6, 200e18);
         amount1Max = bound(amount1Max, 1e6, 200e18);
@@ -110,14 +115,44 @@ contract VaultTest is CharterFixture {
         assertLe(_walletValue(address(this)), valueBefore, "no ordering of push, deposit and withdraw pays");
     }
 
+    /// @dev The same push with the mandate's own gate: a deposit after a push either goes through with spot
+    /// inside `maxDeviation` of the feed or reverts `OracleDeviation` with it outside, and the pusher ends no
+    /// richer either way.
+    function testFuzz_depositAfterAPricePush_isGatedAndEndsNoRicher(
+        uint256 amount0Max,
+        uint256 amount1Max,
+        uint256 push,
+        bool zeroForOne
+    ) public {
+        _fundVault();
+        amount0Max = bound(amount0Max, 1e6, 200e18);
+        amount1Max = bound(amount1Max, 1e6, 200e18);
+        push = bound(push, 1e15, 150e18);
+        uint256 valueBefore = _walletValue(address(this));
+
+        uint256 pushedOut = _swapOnCharter(zeroForOne, push);
+        bool inside = _distance(_spotTick(), _oracleTick()) <= charter.mandate().maxDeviation;
+        try charter.deposit(amount0Max, amount1Max, 0, address(this)) returns (uint256 shares, uint256, uint256) {
+            assertTrue(inside, "a deposit only goes through with spot inside the feed gate");
+            _swapOnCharter(!zeroForOne, pushedOut);
+            charter.withdraw(shares, 0, 0, address(this));
+        } catch (bytes memory reason) {
+            assertFalse(inside, "and only reverts with spot outside it");
+            assertEq(bytes4(reason), MandateLib.OracleDeviation.selector, "on the feed gate");
+            _swapOnCharter(!zeroForOne, pushedOut);
+        }
+        assertLe(_walletValue(address(this)), valueBefore, "the push never pays");
+    }
+
     /// @dev Spot sizes the request and must be read exactly as `Pool.modifyLiquidity` charges, with spot
-    /// below, inside or above the range.
+    /// below, inside or above the range. The feed gate is opened so every branch is reachable.
     function testFuzz_deposit_pullsNoMoreThanTheBudgetAtAnySpot(
         uint256 push,
         bool zeroForOne,
         uint256 amount0Max,
         uint256 amount1Max
     ) public {
+        _openFeedGate();
         _fundVault();
         push = bound(push, 0, 150e18);
         if (push > 0) _swapOnCharter(zeroForOne, push);
@@ -139,6 +174,29 @@ contract VaultTest is CharterFixture {
         } catch (bytes memory reason) {
             assertEq(reason, abi.encodeWithSelector(ShareMath.DepositTooSmall.selector), "only a dust budget fails");
         }
+    }
+
+    /// @dev The fuzz above shows the unlock never pulls more than the budget. Should it ever report that it
+    /// did, the deposit reverts: here the PoolManager's answer is mocked to one unit over on either side.
+    function test_deposit_revertsIfTheUnlockReportsPullingMoreThanTheBudget() public {
+        _fundVault();
+        bytes memory unlock = abi.encodeWithSelector(IPoolManager.unlock.selector);
+
+        vm.mockCall(address(poolManager), unlock, abi.encode(abi.encode(uint256(1e18), uint256(10e18 + 1), uint256(0))));
+        vm.prank(bob);
+        vm.expectRevert(ICharter.Slippage.selector);
+        charter.deposit(10e18, 10e18, 0, bob);
+
+        vm.mockCall(address(poolManager), unlock, abi.encode(abi.encode(uint256(1e18), uint256(0), uint256(10e18 + 1))));
+        vm.prank(bob);
+        vm.expectRevert(ICharter.Slippage.selector);
+        charter.deposit(10e18, 10e18, 0, bob);
+
+        vm.mockCall(address(poolManager), unlock, abi.encode(abi.encode(uint256(1e18), uint256(10e18), uint256(10e18))));
+        vm.prank(bob);
+        (uint256 shares,,) = charter.deposit(10e18, 10e18, 0, bob);
+        assertEq(shares, 1e18, "exactly the budget is accepted");
+        vm.clearMockedCalls();
     }
 
     // ---------------------------------------------------------------- what counts as holdings
@@ -186,6 +244,13 @@ contract VaultTest is CharterFixture {
         assertApproxEqRel(
             aliceGain * bobShares / aliceShares, bobGain, 1e9, "and per share every holder earned the same"
         );
+    }
+
+    /// @dev A mandate whose feed gate admits any spot. Only `maxDeviation` changes, and it applies at once.
+    function _openFeedGate() internal {
+        Mandate memory m = charter.mandate();
+        m.maxDeviation = type(uint24).max;
+        _replaceMandate(m);
     }
 
     function _approveCharterAt(address who, address at) internal {

@@ -2,6 +2,8 @@
 pragma solidity ^0.8.26;
 
 import {Test} from "forge-std/Test.sol";
+import {IERC20} from "forge-std/interfaces/IERC20.sol";
+import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 import {Constants} from "@uniswap/v4-core/test/utils/Constants.sol";
 
 import {ICharter} from "../src/interfaces/ICharter.sol";
@@ -151,7 +153,7 @@ contract ParLiteTest is CharterFixture {
         assertEq(charter.trackRecord(successor).length, 1, "and the successor has its own");
     }
 
-    function test_parLite_aumCapGrowsWhenTheRatioHoldsAndFreezesWhenItFalls() public {
+    function test_parLite_aumCapGrowsWhenTheRatioRisesAndFreezesOtherwise() public {
         _fundVault();
         PayTerms memory pay = charter.mandate().pay;
         assertEq(charter.aumCap(), pay.aumCapBase, "a curator with no record starts at the base cap");
@@ -162,7 +164,7 @@ contract ParLiteTest is CharterFixture {
         _washVolume(20, 5e18);
         _syncOracleToSpot();
         _endEpoch();
-        assertGe(charter.settleEpoch().ratioChange, 0, "epoch 1: the ratio rises");
+        assertGt(charter.settleEpoch().ratioChange, 0, "epoch 1: the ratio rises");
         assertEq(charter.aumCap(), uint256(pay.aumCapBase) + pay.aumCapStep, "the cap rises one step");
 
         _swapOnCharter(true, 40e18);
@@ -174,9 +176,40 @@ contract ParLiteTest is CharterFixture {
         _washVolume(5, 1e18);
         _syncOracleToSpot();
         _endEpoch();
-        assertGe(charter.settleEpoch().ratioChange, 0, "epoch 3: the ratio rises, unpaid");
+        assertGt(charter.settleEpoch().ratioChange, 0, "epoch 3: the ratio rises, unpaid");
         assertEq(charter.aumCap(), uint256(pay.aumCapBase) + 2 * uint256(pay.aumCapStep), "the cap grows again");
         assertEq(charter.trackRecord(curator).length, 3, "every epoch is on the curator's record");
+    }
+
+    /// @dev Regression for the review's idle-curator cap (reviewer C): a funded vault nobody touches scores
+    /// `ratioChange == 0` exactly every epoch, which used to add a cap step each time.
+    function test_parLite_anIdleCuratorEarnsNoCapacity() public {
+        _fundVault();
+        uint256 capBefore = charter.aumCap();
+        for (uint256 i; i < 10; i++) {
+            _endEpoch();
+            assertEq(charter.settleEpoch().ratioChange, 0, "an untouched vault holds its ratio exactly");
+        }
+        assertEq(charter.aumCap(), capBefore, "ten idle epochs add nothing to the cap");
+        assertEq(charter.trackRecord(curator).length, 10, "though every one is on the record");
+    }
+
+    /// @dev Regression for the review's dust-vault cap (reviewer B): a curator seeds 2,000 wei of currency0,
+    /// which no range can use, so the basket is exactly what the vault holds whatever the market does.
+    function test_parLite_anIdleDustVaultEarnsNoCapacityWhateverTheMarketDoes() public {
+        uint256 capBefore = charter.aumCap();
+        IERC20(Currency.unwrap(currency0)).transfer(curator, 2_000);
+        _approveCharter(curator);
+        vm.prank(curator);
+        charter.deposit(2_000, 0, 0, curator);
+        assertEq(charter.holdings().liquidity, 0, "nothing is deployed");
+
+        for (uint256 i; i < 10; i++) {
+            oracle.setTick(int24(int256(i) * 500 - 2_500));
+            _endEpoch();
+            assertEq(charter.settleEpoch().ratioChange, 0, "the ratio cannot move");
+        }
+        assertEq(charter.aumCap(), capBefore, "ten do-nothing epochs on 2,000 wei add nothing to the cap");
     }
 
     function test_parLite_settleEpochIsPermissionlessAndOnlyAfterEpochEnds() public {
@@ -255,7 +288,7 @@ contract ParLiteScoringTest is Test {
             endsAt: 1 days,
             rebalances: 0,
             curator: address(0xC0),
-            pay: PayTerms({perfFeeBps: 1_000, aumCapBase: 0, aumCapStep: 0, vestEpochs: 7}),
+            pay: PayTerms({perfFeeBps: 1_000, aumCapBase: 0, aumCapStep: 0, vestEpochs: 7, settlementGrace: 1 hours}),
             fees0: 0,
             fees1: 0
         });
@@ -264,7 +297,8 @@ contract ParLiteScoringTest is Test {
             relativeHighWaterMark: previous.relativeHighWaterMark,
             ratioAtOpen: previous.ratio
         });
-        return ParLite.settle(epoch, tenure, new Tranche[](0), EpochClose({nav: nav, supply: supply, price: price}));
+        return
+            ParLite.settle(epoch, tenure, new Tranche[](0), EpochClose({nav: nav, supply: supply, price: price, at: 0}));
     }
 
     function _start() internal pure returns (Settlement memory s) {

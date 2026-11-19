@@ -46,6 +46,8 @@ contract ParLiteUnitTest is Test {
     /// The record tests' running epoch and the vesting term it opens with.
     uint32 internal index;
     uint8 internal vest;
+    /// When the record tests settle, against an epoch that ends at 1 day with a 1-hour grace. 0 is on time.
+    uint48 internal settledAt;
 
     function setUp() public {
         feed = new MockOracle(uint160(1 << 96));
@@ -69,7 +71,13 @@ contract ParLiteUnitTest is Test {
             endsAt: 1 days,
             rebalances: 0,
             curator: address(0xC0),
-            pay: PayTerms({perfFeeBps: perfFeeBps, aumCapBase: 1_000e18, aumCapStep: 500e18, vestEpochs: vestEpochs}),
+            pay: PayTerms({
+                perfFeeBps: perfFeeBps,
+                aumCapBase: 1_000e18,
+                aumCapStep: 500e18,
+                vestEpochs: vestEpochs,
+                settlementGrace: 1 hours
+            }),
             fees0: 0,
             fees1: 0
         });
@@ -89,10 +97,9 @@ contract ParLiteUnitTest is Test {
     }
 
     function _settle(OraclePrice price, uint256 nav, uint256 mark) internal pure returns (Settlement memory) {
-        return
-            ParLite.settle(
-                _epoch(FEE_BPS), _tenure(mark), _none(), EpochClose({nav: nav, supply: SUPPLY, price: price})
-            );
+        return ParLite.settle(
+            _epoch(FEE_BPS), _tenure(mark), _none(), EpochClose({nav: nav, supply: SUPPLY, price: price, at: 0})
+        );
     }
 
     // ---------------------------------------------------------------- settle
@@ -146,14 +153,15 @@ contract ParLiteUnitTest is Test {
         EpochState memory epoch = _epoch(FEE_BPS);
         epoch.fees0 = 3e18;
         epoch.fees1 = 5e18;
-        Settlement memory s =
-            ParLite.settle(epoch, _tenure(WAD), _none(), EpochClose({nav: 500e18, supply: SUPPLY, price: fourToOne}));
+        Settlement memory s = ParLite.settle(
+            epoch, _tenure(WAD), _none(), EpochClose({nav: 500e18, supply: SUPPLY, price: fourToOne, at: 0})
+        );
         assertEq(s.record.fees, 17e18, "3 * 4 + 5");
         assertEq(s.record.navEnd, 500e18);
     }
 
     function test_settle_paysAtTheEpochsOwnRate() public view {
-        EpochClose memory close = EpochClose({nav: 220e18, supply: SUPPLY, price: parity});
+        EpochClose memory close = EpochClose({nav: 220e18, supply: SUPPLY, price: parity, at: 0});
         assertEq(ParLite.settle(_epoch(1_000), _tenure(WAD), _none(), close).record.feePaid, 2e18, "10% of the gain");
         assertEq(
             ParLite.settle(_epoch(5_000), _tenure(WAD), _none(), close).record.feePaid, 10e18, "50% of the same gain"
@@ -164,9 +172,33 @@ contract ParLiteUnitTest is Test {
         );
     }
 
+    /// @dev The epoch ends at 1 day with a 1-hour grace. At the grace's last second the fee is paid; a second
+    /// later it is not, and the mark stays, so the gain is paid at the next on-time settlement if it lasts.
+    function test_settle_paysUpToTheLastSecondOfTheGraceAndNotAfter() public view {
+        EpochState memory epoch = _epoch(FEE_BPS);
+        uint48 lastOnTime = epoch.endsAt + epoch.pay.settlementGrace;
+
+        Settlement memory onTime = ParLite.settle(
+            epoch, _tenure(WAD), _none(), EpochClose({nav: 220e18, supply: SUPPLY, price: parity, at: lastOnTime})
+        );
+        assertFalse(onTime.late);
+        assertEq(onTime.record.feePaid, 2e18, "10% of the gain, on time");
+
+        Settlement memory late = ParLite.settle(
+            epoch, _tenure(WAD), _none(), EpochClose({nav: 220e18, supply: SUPPLY, price: parity, at: lastOnTime + 1})
+        );
+        assertTrue(late.late);
+        assertEq(late.record.ratioChange, onTime.record.ratioChange, "the record is the same fact");
+        assertEq(late.record.feePaid, 0, "but a late settlement pays nothing");
+        assertEq(late.feeShares, 0, "and mints nothing");
+        assertEq(late.escrow.length, 0, "or escrows anything");
+        assertEq(late.relativeHighWaterMark, WAD, "and leaves the mark below the gain");
+        assertEq(late.ratio, 1.1e18, "the next epoch opens on the unpaid ratio");
+    }
+
     function test_settle_hodlScalesToTheClosingSupply() public view {
         Settlement memory s = ParLite.settle(
-            _epoch(FEE_BPS), _tenure(WAD), _none(), EpochClose({nav: 400e18, supply: 2 * SUPPLY, price: parity})
+            _epoch(FEE_BPS), _tenure(WAD), _none(), EpochClose({nav: 400e18, supply: 2 * SUPPLY, price: parity, at: 0})
         );
         assertEq(s.record.hodlEnd, 400e18, "in-kind deposits doubled supply, so the benchmark doubles");
         assertEq(s.record.alpha, 0);
@@ -174,8 +206,9 @@ contract ParLiteUnitTest is Test {
     }
 
     function test_settle_fullFeeOverAZeroMarkMintsNothing() public view {
-        Settlement memory s =
-            ParLite.settle(_epoch(10_000), _tenure(0), _none(), EpochClose({nav: 1e18, supply: SUPPLY, price: parity}));
+        Settlement memory s = ParLite.settle(
+            _epoch(10_000), _tenure(0), _none(), EpochClose({nav: 1e18, supply: SUPPLY, price: parity, at: 0})
+        );
         assertEq(s.feeShares, 0, "no finite share count is worth the whole vault");
         assertEq(s.record.feePaid, 0, "so nothing is paid");
         assertEq(s.relativeHighWaterMark, 0, "and the mark stays");
@@ -185,7 +218,7 @@ contract ParLiteUnitTest is Test {
         Tenure memory t = _tenure(WAD);
         t.basket = HodlBasket({amount0: 0, amount1: 0, shares: SUPPLY});
         Settlement memory s =
-            ParLite.settle(_epoch(FEE_BPS), t, _none(), EpochClose({nav: 1e18, supply: SUPPLY, price: parity}));
+            ParLite.settle(_epoch(FEE_BPS), t, _none(), EpochClose({nav: 1e18, supply: SUPPLY, price: parity, at: 0}));
         assertEq(s.ratio, 0, "no ratio over a basket worth nothing");
         assertEq(s.record.feePaid, 0, "so nothing is paid");
     }
@@ -216,7 +249,7 @@ contract ParLiteUnitTest is Test {
         nav = bound(nav, 0, FullMath.mulDiv(mark, hodlEnd, WAD));
 
         Settlement memory s = ParLite.settle(
-            _epoch(10_000), _tenure(mark), _none(), EpochClose({nav: nav, supply: closeSupply, price: price})
+            _epoch(10_000), _tenure(mark), _none(), EpochClose({nav: nav, supply: closeSupply, price: price, at: 0})
         );
 
         assertLe(s.ratio, mark, "NAV at most the mark times HODL is a ratio at most the mark");
@@ -277,13 +310,22 @@ contract ParLiteUnitTest is Test {
         tenure.begin(escrow, HodlBasket({amount0: amount0, amount1: amount1, shares: shares}));
 
         Settlement memory s = ParLite.settle(
-            _epoch(FEE_BPS), tenure, escrow, EpochClose({nav: Valuation.nav(h, price), supply: shares, price: price})
+            _epoch(FEE_BPS),
+            tenure,
+            escrow,
+            EpochClose({nav: Valuation.nav(h, price), supply: shares, price: price, at: 0})
         );
 
         assertEq(s.record.alpha, 0, "an untouched basket neither beats nor trails itself");
         assertEq(s.record.navEnd, s.record.hodlEnd);
-        assertEq(s.record.ratioChange, 0, "nor moves the ratio");
         assertEq(s.feeShares, 0, "and earns nothing");
+        if (Valuation.quote(amount0, amount1, price) == 0) {
+            // Worth nothing at the oracle (an empty vault, or dust that rounds to 0): the ratio is 0 by
+            // definition, as `test_settle_worthlessBasketPaysNothing` pins, so it cannot hold at parity.
+            assertEq(s.ratio, 0, "a worthless basket has no ratio");
+            return;
+        }
+        assertEq(s.record.ratioChange, 0, "nor moves the ratio");
         assertEq(s.record.drawdown, 0);
     }
 
@@ -318,7 +360,10 @@ contract ParLiteUnitTest is Test {
     /// @dev Settles, appends, applies the mint or burn to the supply and moves to the next epoch.
     function _closeAt(OraclePrice price, uint256 nav) internal returns (Settlement memory s) {
         s = ParLite.settle(
-            _epochAt(index, FEE_BPS, vest), tenure, escrow, EpochClose({nav: nav, supply: supply, price: price})
+            _epochAt(index, FEE_BPS, vest),
+            tenure,
+            escrow,
+            EpochClose({nav: nav, supply: supply, price: price, at: settledAt})
         );
         record.append(tenure, escrow, s);
         supply = supply + s.feeShares - s.burned;
@@ -407,19 +452,20 @@ contract ParLiteUnitTest is Test {
         assertEq(gain.record.feePaid, 2.5e18, "paid only on the 0.05 above parity: 10% of 0.05 x 500");
     }
 
-    function test_record_aumCapGrowsWhenTheRatioDoesNotFall() public {
+    function test_record_aumCapGrowsOnlyWhenTheRatioRises() public {
         PayTerms memory pay = _epoch(FEE_BPS).pay;
         _beginTenure();
-        assertEq(ParLite.aumCap(pay, record.nonNegativeEpochs), 1_000e18, "a curator with no record starts at base");
+        assertEq(ParLite.aumCap(pay, record.positiveEpochs), 1_000e18, "a curator with no record starts at base");
 
         _close(parity, WAD);
-        assertEq(ParLite.aumCap(pay, record.nonNegativeEpochs), 1_500e18, "an unchanged ratio counts: one step");
+        assertEq(record.epochs[0].ratioChange, 0, "a vault left alone holds its ratio exactly");
+        assertEq(ParLite.aumCap(pay, record.positiveEpochs), 1_000e18, "and an unchanged ratio earns no step");
 
         _close(fourToOne, 0.96e18);
-        assertEq(ParLite.aumCap(pay, record.nonNegativeEpochs), 1_500e18, "a falling ratio freezes the cap");
+        assertEq(ParLite.aumCap(pay, record.positiveEpochs), 1_000e18, "a falling ratio earns none either");
 
         _close(parity, 0.98e18);
-        assertEq(ParLite.aumCap(pay, record.nonNegativeEpochs), 2_000e18, "a rising one resumes it, paid or not");
+        assertEq(ParLite.aumCap(pay, record.positiveEpochs), 1_500e18, "a rising one earns a step, paid or not");
 
         EpochRecord memory losing = record.epochs[1];
         assertEq(losing.ratioChange, -0.04e18, "the losing epoch stays on the record");
@@ -508,6 +554,75 @@ contract ParLiteUnitTest is Test {
         assertGt(dip.burned, 0, "the fall at the vesting settlement is clawed back");
         assertEq(dip.released.length, 1, "before the rest is released");
         assertEq(dip.released[0].shares + dip.burned, peak.feeShares);
+    }
+
+    function test_clawback_aLateSettlementClawsBackButReleasesNothing() public {
+        _beginTenure();
+        vest = 1;
+        Settlement memory peak = _closeGross(parity, 1.1e18);
+
+        settledAt = 1 days + 1 hours + 1;
+        Settlement memory dip = _closeGross(parity, 1.05e18);
+        assertTrue(dip.late);
+        assertGt(dip.burned, 0, "the fall is clawed back, late or not");
+        assertEq(dip.released.length, 0, "but nothing vests at a late settlement");
+        assertEq(escrow.length, 1, "the due tranche stays");
+        assertEq(escrow[0].shares + dip.burned, peak.feeShares, "less what was burned");
+
+        Settlement memory flatLate = _closeGross(parity, 1.05e18);
+        assertEq(flatLate.released.length, 0, "however many late settlements pass");
+        assertEq(record.positiveEpochs, 1, "and no late epoch counts toward the cap");
+
+        settledAt = 0;
+        Settlement memory onTime = _closeGross(parity, 1.05e18);
+        assertEq(onTime.released.length, 1, "the next on-time settlement releases it");
+        assertEq(onTime.released[0].shares, peak.feeShares - dip.burned, "whatever is left of it");
+        assertEq(escrow.length, 0);
+    }
+
+    /// @dev A dust fee's span can round to a point: the post-fee ratio (m1, rounded down) meets the old mark
+    /// restated on the new supply (m0, rounded up). Found by the invariant suite with 3 shares on a supply of
+    /// about 2e20. A clawback that reaches the point burns the tranche whole, as one reaching any m0 does.
+    function test_clawback_burnsADustTrancheWhoseSpanRoundedToAPoint() public view {
+        uint256 point = 1.004480458583228803e18;
+        Tranche[] memory escrow_ = new Tranche[](1);
+        escrow_[0] = Tranche({curator: address(0xC0), epoch: 5, vestsAt: 7, shares: 3, m0: point, m1: point});
+        Tenure memory t = Tenure({basket: _basket(), relativeHighWaterMark: point, ratioAtOpen: point});
+
+        // NAV for a closing ratio below the point, at parity on the basket's 200 shares.
+        Settlement memory s = ParLite.settle(
+            _epochAt(7, FEE_BPS, 2), t, escrow_, EpochClose({nav: 200.8e18, supply: SUPPLY, price: parity, at: 0})
+        );
+        assertLt(s.ratio, point, "the vault closed below the dust span");
+        assertEq(s.burned, 3, "so the dust fee burns whole");
+        assertEq(s.released.length, 0, "and none of it vests");
+    }
+
+    /// @dev `settle` restates, burns and re-strikes its own copy. A caller's escrow is the same after a
+    /// clawback, a payment and a release as before.
+    function test_settle_leavesTheEscrowItIsGivenUntouched() public {
+        _beginTenure();
+        _closeGross(parity, 1.1e18);
+        _closeGross(parity, 1.2e18);
+        Tranche[] memory given = escrow;
+        bytes memory before = abi.encode(given);
+
+        EpochState memory epoch = _epochAt(index, FEE_BPS, vest);
+        Settlement memory clawback =
+            ParLite.settle(epoch, tenure, given, EpochClose({nav: 210e18, supply: supply, price: parity, at: 0}));
+        assertGt(clawback.burned, 0, "a clawback burned and restated");
+        assertEq(abi.encode(given), before, "and left the caller's tranches alone");
+
+        Settlement memory paid =
+            ParLite.settle(epoch, tenure, given, EpochClose({nav: 300e18, supply: supply, price: parity, at: 0}));
+        assertGt(paid.feeShares, 0, "a payment restated every level");
+        assertEq(abi.encode(given), before, "and left them alone too");
+
+        epoch.index = 100;
+        Settlement memory released =
+            ParLite.settle(epoch, tenure, given, EpochClose({nav: 250e18, supply: supply, price: parity, at: 0}));
+        assertEq(released.released.length, 2, "a release split them off");
+        assertEq(abi.encode(given), before, "and still left them alone");
     }
 
     function test_clawback_aTrancheNeverVestsBeforeAnOlderOne() public {
@@ -624,7 +739,7 @@ contract ParLiteUnitTest is Test {
 
         uint256 nav = FullMath.mulDivRoundingUp(r, _hodl(price, supply), WAD);
         Settlement memory s = ParLite.settle(
-            _epochAt(index, feeBps, vest), tenure, escrow, EpochClose({nav: nav, supply: supply, price: price})
+            _epochAt(index, feeBps, vest), tenure, escrow, EpochClose({nav: nav, supply: supply, price: price, at: 0})
         );
         record.append(tenure, escrow, s);
         supply = supply + s.feeShares - s.burned;

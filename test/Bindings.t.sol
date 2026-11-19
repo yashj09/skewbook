@@ -6,6 +6,7 @@ import {LPFeeLibrary} from "@uniswap/v4-core/src/libraries/LPFeeLibrary.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 
 import {Bindings, CHARTER_HOOK_FLAGS} from "../src/Charter.sol";
+import {IPriceOracle} from "../src/interfaces/IPriceOracle.sol";
 import {ICharter} from "../src/interfaces/ICharter.sol";
 import {Mandate, MandateLib, SwapVenue} from "../src/libraries/MandateLib.sol";
 
@@ -48,6 +49,33 @@ contract BindingsTest is CharterFixture {
         Bindings memory b = _bindings();
         b.fee = LPFeeLibrary.DYNAMIC_FEE_FLAG;
         _expectDeployReverts(b, _defaultMandate(), ICharter.InvalidBindings.selector, "nobody would set the fee");
+    }
+
+    function test_constructor_rejectsATimelockBelowTheMinimum() public {
+        uint32 minimum = charter.MIN_TIMELOCK();
+        assertEq(minimum, 60, "a minute: enough for a demo, and no exit window is ever zero");
+        Bindings memory b = _bindings();
+        b.timelock = 0;
+        _expectDeployReverts(b, _defaultMandate(), ICharter.InvalidBindings.selector, "no exit window at all");
+        b.timelock = minimum - 1;
+        _expectDeployReverts(b, _defaultMandate(), ICharter.InvalidBindings.selector, "one second short of it");
+        b.timelock = minimum;
+        (bool ok,) = _deploy(b, _defaultMandate());
+        assertTrue(ok, "the minimum itself deploys");
+    }
+
+    function test_constructor_rejectsAZeroOwnerGuardianOrOracle() public {
+        Bindings memory b = _bindings();
+        b.owner = address(0);
+        _expectDeployReverts(b, _defaultMandate(), ICharter.InvalidBindings.selector, "nobody could propose");
+
+        b = _bindings();
+        b.guardian = address(0);
+        _expectDeployReverts(b, _defaultMandate(), ICharter.InvalidBindings.selector, "nobody could pause or pull");
+
+        b = _bindings();
+        b.oracle = IPriceOracle(address(0));
+        _expectDeployReverts(b, _defaultMandate(), ICharter.InvalidBindings.selector, "no feed, refused by name");
     }
 
     function test_constructor_rejectsAnInvalidMandate() public {

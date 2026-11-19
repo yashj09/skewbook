@@ -79,7 +79,9 @@ abstract contract CharterFixture is BaseTest {
     function _defaultMandate() internal view returns (Mandate memory) {
         return Mandate({
             curator: curator,
-            pay: PayTerms({perfFeeBps: 2000, aumCapBase: 1_000e18, aumCapStep: 500e18, vestEpochs: 7}),
+            pay: PayTerms({
+                perfFeeBps: 2000, aumCapBase: 1_000e18, aumCapStep: 500e18, vestEpochs: 7, settlementGrace: 1 hours
+            }),
             epochLength: 1 days,
             rebalanceBudget: 4,
             cooldown: 1 hours,

@@ -15,11 +15,14 @@ struct PayTerms {
     uint16 perfFeeBps;
     /// Deposit ceiling on NAV for a curator with no record, in currency1 units.
     uint128 aumCapBase;
-    /// Added to the ceiling per settled epoch in which NAV over HODL did not fall.
+    /// Added to the ceiling per on-time settled epoch in which NAV over HODL rose.
     uint128 aumCapStep;
     /// Settlements a fee is held in escrow, exposed to clawback, before it is released to the curator.
     /// 1 to `ParLite.MAX_VEST_EPOCHS`.
     uint8 vestEpochs;
+    /// Seconds after `endsAt` within which a settlement is on time. A later one still claws back, but pays
+    /// no fee and releases no tranche. 1 to `ParLite.MAX_SETTLEMENT_GRACE`.
+    uint32 settlementGrace;
 }
 
 /// @notice The benchmark: what the vault held when the curator's tenure began, and the supply those tokens
@@ -109,8 +112,9 @@ struct EpochRecord {
 /// @notice A curator's history across every tenure, and the one number `aumCap` needs from it. Written
 /// only by `TrackRecordLib`.
 struct TrackRecord {
-    /// Epochs whose `ratioChange >= 0`.
-    uint32 nonNegativeEpochs;
+    /// Epochs settled on time whose `ratioChange > 0`. A vault left alone scores exactly 0, so holding
+    /// still earns no capacity.
+    uint32 positiveEpochs;
     EpochRecord[] epochs;
 }
 
@@ -121,6 +125,8 @@ struct EpochClose {
     /// Every share outstanding, escrowed fee shares included.
     uint256 supply;
     OraclePrice price;
+    /// When the settlement runs. Later than `endsAt + pay.settlementGrace` is late.
+    uint48 at;
 }
 
 struct Settlement {
@@ -136,8 +142,10 @@ struct Settlement {
     uint256 ratio;
     /// The live tranches after this settlement, oldest first.
     Tranche[] escrow;
-    /// The tranches this settlement vested, each to be released whole to its curator.
+    /// The tranches this settlement vested, each to be released whole to its curator. Empty when late.
     Tranche[] released;
+    /// Settled after `endsAt + pay.settlementGrace`: no fee, no release, no AUM-cap step.
+    bool late;
 }
 
 /// @notice Par-lite: pay the curator only for new highs of NAV per share relative to a HODL basket fixed
@@ -146,22 +154,30 @@ struct Settlement {
 library ParLite {
     uint256 internal constant WAD = 1e18;
     /// The longest a fee waits in escrow, and so the most tranches ever live: a tranche is released at most
-    /// this many settlements after it is paid, and a settlement adds at most one.
+    /// this many on-time settlements after it is paid, an on-time settlement adds at most one, and a late
+    /// one adds none.
     uint8 internal constant MAX_VEST_EPOCHS = 12;
+    /// The longest `PayTerms.settlementGrace`. The grace is the window in which whoever settles picks the
+    /// closing oracle price, so it stays short.
+    uint32 internal constant MAX_SETTLEMENT_GRACE = 1 days;
 
     /// @notice Score the epoch, claw back escrowed fees the vault gave back, release the tranches that vest
-    /// and escrow a fee on any new high, in that order.
-    /// @dev The fee rate and vesting term are `epoch.pay`'s, never the live mandate's. A clawback needs the
-    /// ratio below the mark and a fee needs it above, so one settlement burns or mints, never both. NAV and
+    /// and escrow a fee on any new high, in that order. A late settlement (after `endsAt +
+    /// pay.settlementGrace`) claws back as usual but pays no fee and releases nothing: the mark stays where
+    /// it was, so a gain that lasts is paid at the next on-time settlement, and the tranches due wait for it.
+    /// Waiting past the grace can only cost the curator, so nobody gains by delaying to pick the price.
+    /// @dev The fee rate, vesting term and grace are `epoch.pay`'s, never the live mandate's. A clawback needs
+    /// the ratio below the mark and a fee needs it above, so one settlement burns or mints, never both. NAV and
     /// the basket both go through `Valuation.quote` and both round down, so a basket nobody touched scores
     /// alpha == 0 and an unchanged ratio exactly. Every other rounding goes against the curator: HODL at
     /// the closing supply up, the ratio down, the fee and its shares down, burns and restated levels up.
-    /// @param escrow the live tranches, oldest first. Written in place; read `s.escrow` instead after.
+    /// @param escrow the live tranches, oldest first. Not modified; `s.escrow` is the escrow after.
     function settle(EpochState memory epoch, Tenure memory tenure, Tranche[] memory escrow, EpochClose memory close)
         internal
         pure
         returns (Settlement memory s)
     {
+        Tranche[] memory live = _copy(escrow);
         HodlBasket memory basket = tenure.basket;
         uint256 basketValue = Valuation.quote(basket.amount0, basket.amount1, close.price);
         uint256 hodlEnd = FullMath.mulDivRoundingUp(basketValue, close.supply, basket.shares);
@@ -169,6 +185,7 @@ library ParLite {
         s.record.hodlEnd = hodlEnd;
         s.record.alpha = SafeCast.toInt256(close.nav) - SafeCast.toInt256(hodlEnd);
         s.record.fees = Valuation.quote(epoch.fees0, epoch.fees1, close.price);
+        s.late = close.at > uint256(epoch.endsAt) + epoch.pay.settlementGrace;
 
         uint256 mark = tenure.relativeHighWaterMark;
         uint256 r = ratio(close.nav, hodlEnd);
@@ -178,11 +195,21 @@ library ParLite {
         Tranche memory paid;
         if (r < mark) {
             s.record.drawdown = uint16((mark - r) * 10_000 / mark);
-            _clawBack(s, escrow, r, close, basketValue, basket.shares);
-        } else if (r > mark) {
-            paid = _pay(s, epoch, escrow, close, r, mark, basketValue, basket.shares);
+            _clawBack(s, live, r, close, basketValue, basket.shares);
+        } else if (r > mark && !s.late) {
+            paid = _pay(s, epoch, live, close, r, mark, basketValue, basket.shares);
         }
-        (s.escrow, s.released) = _vest(escrow, epoch.index, paid);
+        (s.escrow, s.released) = _vest(live, epoch.index, !s.late, paid);
+    }
+
+    /// @dev A copy of every tranche, so `settle` can restate and burn its own and leave the caller's alone.
+    function _copy(Tranche[] memory escrow) private pure returns (Tranche[] memory copy) {
+        copy = new Tranche[](escrow.length);
+        for (uint256 i; i < escrow.length; i++) {
+            Tranche memory t = escrow[i];
+            copy[i] =
+                Tranche({curator: t.curator, epoch: t.epoch, vestsAt: t.vestsAt, shares: t.shares, m0: t.m0, m1: t.m1});
+        }
     }
 
     /// @notice NAV over HODL, WAD, both for the same supply at the same price. 0 for a worthless basket,
@@ -191,10 +218,10 @@ library ParLite {
         return hodl == 0 ? 0 : FullMath.mulDiv(nav, WAD, hodl);
     }
 
-    /// @notice Deposit ceiling on NAV. Rises one step per epoch whose ratio did not fall; a falling one adds
-    /// nothing.
-    function aumCap(PayTerms memory pay, uint32 nonNegativeEpochs) internal pure returns (uint256) {
-        return uint256(pay.aumCapBase) + uint256(pay.aumCapStep) * nonNegativeEpochs;
+    /// @notice Deposit ceiling on NAV. Rises one step per on-time epoch whose ratio rose; a flat, falling or
+    /// late one adds nothing.
+    function aumCap(PayTerms memory pay, uint32 positiveEpochs) internal pure returns (uint256) {
+        return uint256(pay.aumCapBase) + uint256(pay.aumCapStep) * positiveEpochs;
     }
 
     /// @notice Restate live escrow into a tenure that starts at parity where the last one closed at
@@ -225,8 +252,10 @@ library ParLite {
     ) private pure {
         if (escrow.length == 0) return;
         uint256 stop = Math.max(r, escrow[0].m0);
+        uint256[] memory cuts = new uint256[](escrow.length);
         for (uint256 i; i < escrow.length; i++) {
-            s.burned += _cut(escrow[i], stop);
+            cuts[i] = _cut(escrow[i], stop);
+            s.burned += cuts[i];
         }
         if (s.burned == 0) return;
         uint256 supply = close.supply - s.burned;
@@ -236,10 +265,9 @@ library ParLite {
         uint256 top = stop == r ? s.ratio : FullMath.mulDivRoundingUp(stop, close.supply, supply);
         for (uint256 i; i < escrow.length; i++) {
             Tranche memory t = escrow[i];
-            uint256 cut = _cut(t, stop);
-            t.shares -= cut;
+            t.shares -= cuts[i];
             t.m0 = FullMath.mulDivRoundingUp(t.m0, close.supply, supply);
-            t.m1 = cut > 0 ? top : Math.min(FullMath.mulDivRoundingUp(t.m1, close.supply, supply), top);
+            t.m1 = cuts[i] > 0 ? top : Math.min(FullMath.mulDivRoundingUp(t.m1, close.supply, supply), top);
         }
         // The mark falls to there: never below the ratio the burn left, so the curator is not paid on their
         // own refund, and never below parity, so nothing is paid behind HODL.
@@ -247,10 +275,11 @@ library ParLite {
     }
 
     /// @dev The shares of `t` a clawback that reached `stop` burns: all of them at or below m0, else
-    /// (m1 - stop) / (m1 - m0) of them rounded up, and none if m1 is at or below `stop`.
+    /// (m1 - stop) / (m1 - m0) of them rounded up, and none if m1 is at or below `stop`. The m0 test comes
+    /// first: a dust fee's span can round to a point (m0 >= m1), and a clawback that reaches it burns it.
     function _cut(Tranche memory t, uint256 stop) private pure returns (uint256) {
-        if (t.m1 <= stop) return 0;
         if (t.m0 >= stop) return t.shares;
+        if (t.m1 <= stop) return 0;
         return FullMath.mulDivRoundingUp(t.shares, t.m1 - stop, t.m1 - t.m0);
     }
 
@@ -300,10 +329,10 @@ library ParLite {
         }
     }
 
-    /// @dev Splits off the tranches due at the settlement of epoch `index`, drops the ones burned to nothing,
-    /// and appends `paid` if it holds shares. A tranche never vests before an older one, so what has been
-    /// released is always the bottom of the span the curator holds pay for.
-    function _vest(Tranche[] memory escrow, uint32 index, Tranche memory paid)
+    /// @dev Splits off the tranches due at the settlement of epoch `index` (none unless `release`), drops the
+    /// ones burned to nothing, and appends `paid` if it holds shares. A tranche never vests before an older
+    /// one, so what has been released is always the bottom of the span the curator holds pay for.
+    function _vest(Tranche[] memory escrow, uint32 index, bool release, Tranche memory paid)
         private
         pure
         returns (Tranche[] memory live, Tranche[] memory released)
@@ -312,7 +341,7 @@ library ParLite {
         uint256 nReleased;
         for (uint256 i; i < escrow.length; i++) {
             if (escrow[i].shares == 0) continue;
-            if (escrow[i].vestsAt <= index) nReleased++;
+            if (release && escrow[i].vestsAt <= index) nReleased++;
             else nLive++;
         }
         live = new Tranche[](nLive);
@@ -321,7 +350,7 @@ library ParLite {
         nReleased = 0;
         for (uint256 i; i < escrow.length; i++) {
             if (escrow[i].shares == 0) continue;
-            if (escrow[i].vestsAt <= index) released[nReleased++] = escrow[i];
+            if (release && escrow[i].vestsAt <= index) released[nReleased++] = escrow[i];
             else live[nLive++] = escrow[i];
         }
         if (paid.shares == 0) return (live, released);
@@ -331,7 +360,7 @@ library ParLite {
 }
 
 /// @notice The only writer of a `TrackRecord`, of the `Tenure` and of the stored escrow: records, the
-/// non-negative count, the basket, the relative mark, the opening ratio and the tranches change here and
+/// positive count, the basket, the relative mark, the opening ratio and the tranches change here and
 /// nowhere else.
 library TrackRecordLib {
     /// @dev Called as an epoch opens under a new curator. The basket is what the vault holds at that
@@ -351,7 +380,7 @@ library TrackRecordLib {
         returns (uint256 index)
     {
         r.epochs.push(s.record);
-        if (s.record.ratioChange >= 0) r.nonNegativeEpochs++;
+        if (s.record.ratioChange > 0 && !s.late) r.positiveEpochs++;
         t.relativeHighWaterMark = s.relativeHighWaterMark;
         t.ratioAtOpen = s.ratio;
         _store(escrow, s.escrow);

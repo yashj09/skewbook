@@ -259,7 +259,7 @@ contract ReplayFeesTest is Test {
         vm.serializeString(key, "escrow", _serialize(string.concat(key, "-escrow"), r.escrow));
         vm.serializeString(key, "charterNetByVestEpochs", _sensitivity(i));
         vm.serializeString(key, "charterGross", _serialize(string.concat(key, "-charterGross"), r.charterGross));
-        vm.serializeUint(key, "charterNonNegativeEpochs", records[i].nonNegativeEpochs);
+        vm.serializeUint(key, "charterPositiveEpochs", records[i].positiveEpochs);
         vm.serializeString(key, "counts", _serialize(string.concat(key, "-counts"), r.counts));
         vm.serializeString(key, "charter", _serialize(string.concat(key, "-charter"), r.charter));
         vm.serializeString(key, "charterPerEpoch", _serialize(string.concat(key, "-perEpoch"), r.perEpoch));
@@ -315,7 +315,7 @@ contract ReplayFeesTest is Test {
             _epochState(k, e, VEST_EPOCHS),
             tenures[key],
             new Tranche[](0),
-            EpochClose({nav: nav, supply: supply, price: e.close})
+            EpochClose({nav: nav, supply: supply, price: e.close, at: 0})
         );
         records[key].append(tenures[key], escrows[key], st);
         _assertCharterClaims(st, ParLite.ratio(nav, st.record.hodlEnd), markBefore, r.lpMinusHodl[k]);
@@ -343,7 +343,7 @@ contract ReplayFeesTest is Test {
             _epochState(k, e, vestEpochs),
             tenures[key],
             escrows[key],
-            EpochClose({nav: nav, supply: supply, price: e.close})
+            EpochClose({nav: nav, supply: supply, price: e.close, at: 0})
         );
         records[key].append(tenures[key], escrows[key], st);
         assertLe(st.escrow.length, ParLite.MAX_VEST_EPOCHS, "the escrow stays bounded");
@@ -356,6 +356,7 @@ contract ReplayFeesTest is Test {
         }
     }
 
+    /// @dev Every replayed epoch settles on time: `endsAt` and every close's `at` are 0, inside any grace.
     function _epochState(uint256 k, Epoch memory e, uint8 vestEpochs) internal pure returns (EpochState memory) {
         return EpochState({
             index: uint32(k),
@@ -363,7 +364,9 @@ contract ReplayFeesTest is Test {
             endsAt: 0,
             rebalances: 0,
             curator: address(0xC0),
-            pay: PayTerms({perfFeeBps: PERF_FEE_BPS, aumCapBase: 0, aumCapStep: 0, vestEpochs: vestEpochs}),
+            pay: PayTerms({
+                perfFeeBps: PERF_FEE_BPS, aumCapBase: 0, aumCapStep: 0, vestEpochs: vestEpochs, settlementGrace: 1 hours
+            }),
             fees0: e.fees0,
             fees1: e.fees1
         });

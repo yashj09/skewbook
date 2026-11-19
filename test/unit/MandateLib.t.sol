@@ -16,14 +16,16 @@ contract MandateLibUnitTest is Test {
     int24 internal constant SPACING = 60;
     uint48 internal constant NOW = 1_700_000_000;
     /// The number of `Mandate` fields `tightens` orders (curator, epochLength, oracleMaxAge and venue excluded).
-    uint256 internal constant ORDERED_FIELDS = 11;
+    uint256 internal constant ORDERED_FIELDS = 12;
 
     // ---------------------------------------------------------------- fixtures
 
     function _mandate() internal pure returns (Mandate memory) {
         return Mandate({
             curator: address(0xC0),
-            pay: PayTerms({perfFeeBps: 2000, aumCapBase: 1_000e18, aumCapStep: 500e18, vestEpochs: 7}),
+            pay: PayTerms({
+                perfFeeBps: 2000, aumCapBase: 1_000e18, aumCapStep: 500e18, vestEpochs: 7, settlementGrace: 1 hours
+            }),
             epochLength: 1 days,
             rebalanceBudget: 4,
             cooldown: 1 hours,
@@ -51,7 +53,8 @@ contract MandateLibUnitTest is Test {
             tickLower: -600,
             tickUpper: 600,
             tickSpacing: SPACING,
-            swapAmountIn: 1e18
+            swapAmountIn: 1e18,
+            activeLiquidity: 1e18
         });
     }
 
@@ -90,6 +93,10 @@ contract MandateLibUnitTest is Test {
         this.validate(m);
         m.pay.vestEpochs = ParLite.MAX_VEST_EPOCHS;
         this.validate(m);
+        m.pay.settlementGrace = 1;
+        this.validate(m);
+        m.pay.settlementGrace = ParLite.MAX_SETTLEMENT_GRACE;
+        this.validate(m);
     }
 
     function test_validate_acceptsASwaplessVenue() public view {
@@ -116,6 +123,14 @@ contract MandateLibUnitTest is Test {
         m = _mandate();
         m.pay.vestEpochs = ParLite.MAX_VEST_EPOCHS + 1;
         _expectInvalid(m, "a vesting term past the escrow's bound");
+
+        m = _mandate();
+        m.pay.settlementGrace = 0;
+        _expectInvalid(m, "no grace, so no settlement could be on time");
+
+        m = _mandate();
+        m.pay.settlementGrace = ParLite.MAX_SETTLEMENT_GRACE + 1;
+        _expectInvalid(m, "a grace long enough to pick the closing price from");
 
         m = _mandate();
         m.epochLength = 0;
@@ -215,7 +230,7 @@ contract MandateLibUnitTest is Test {
             next = _move(next, field, true);
         }
         next = _move(next, 0, false);
-        assertFalse(MandateLib.tightens(_mandate(), next), "ten tightenings do not buy one loosening");
+        assertFalse(MandateLib.tightens(_mandate(), next), "eleven tightenings do not buy one loosening");
     }
 
     function test_tightens_rejectsAnyChangeToTheFixedFields() public pure {
@@ -272,6 +287,7 @@ contract MandateLibUnitTest is Test {
         else if (field == 8) m.cooldown = stricter ? m.cooldown + 1 : m.cooldown - 1;
         else if (field == 9) m.minWidth = m.minWidth - d * SPACING;
         else if (field == 10) m.pay.vestEpochs = stricter ? m.pay.vestEpochs + 1 : m.pay.vestEpochs - 1;
+        else if (field == 11) m.pay.settlementGrace = stricter ? m.pay.settlementGrace - 1 : m.pay.settlementGrace + 1;
         return m;
     }
 
@@ -366,6 +382,34 @@ contract MandateLibUnitTest is Test {
         this.check(_mandate(), s);
 
         s.blockOpenTick = s.spotTick - 21;
+        vm.expectRevert(abi.encodeWithSelector(MandateLib.IntraBlockMove.selector, s.spotTick, s.blockOpenTick, 20));
+        this.check(_mandate(), s);
+    }
+
+    /// @dev With nothing in range at spot, swaps are free and the trail does not follow them, so only the feed
+    /// binds: a stale truncated tick or a same-block move does not stop the rebalance.
+    function test_checkRebalance_withNoLiquidityAtSpotOnlyTheFeedBinds() public {
+        RebalanceSnapshot memory s = _snapshot();
+        s.activeLiquidity = 0;
+        s.truncatedTick = s.spotTick + 5_000;
+        s.blockOpenTick = s.spotTick - 5_000;
+        this.check(_mandate(), s);
+
+        s.oracleTick = s.spotTick + 101;
+        vm.expectRevert(abi.encodeWithSelector(MandateLib.OracleDeviation.selector, s.spotTick, s.oracleTick, 100));
+        this.check(_mandate(), s);
+    }
+
+    function test_checkRebalance_withLiquidityAtSpotEveryPriceGateBinds() public {
+        RebalanceSnapshot memory s = _snapshot();
+        s.activeLiquidity = 1;
+        s.truncatedTick = s.spotTick + 101;
+        vm.expectRevert(abi.encodeWithSelector(MandateLib.OracleDeviation.selector, s.spotTick, s.truncatedTick, 100));
+        this.check(_mandate(), s);
+
+        s = _snapshot();
+        s.activeLiquidity = 1;
+        s.blockOpenTick = s.spotTick + 21;
         vm.expectRevert(abi.encodeWithSelector(MandateLib.IntraBlockMove.selector, s.spotTick, s.blockOpenTick, 20));
         this.check(_mandate(), s);
     }

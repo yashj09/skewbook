@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-/// @notice One storage slot of price memory, written at most once per block from `beforeSwap`.
+/// @notice One storage slot of price memory, written at most once per block from `beforeSwap`, and only by a
+/// swap that starts with liquidity at spot: one that does not is free and says nothing about price.
 struct Trail {
-    /// The pool tick before the first swap of block `blockNumber`.
+    /// The pool tick before the first such swap of block `blockNumber`.
     int24 blockOpenTick;
     /// Follows the block-open tick, moving at most `MAX_STEP` per observed block.
     int24 truncatedTick;
@@ -34,8 +35,10 @@ library TickTrail {
     }
 
     /// @notice The block-open tick as of now.
-    /// @dev If no swap has hit the pool in this block the stored value is from an older block, and the
-    /// true open is the current spot (liquidity changes do not move price).
+    /// @dev If no swap the trail records has hit the pool in this block, the stored value is from an older
+    /// block and the open is taken as the current spot. Liquidity changes do not move price, but a free swap
+    /// with nothing in range may have, so a rebalance after one is bounded by `maxDeviation`, not by
+    /// `intraBlockDelta` (DESIGN.md, the backrun bound).
     function blockOpenTick(Trail memory trail, int24 spotTick, uint48 blockNumber) internal pure returns (int24) {
         return trail.blockNumber == blockNumber ? trail.blockOpenTick : spotTick;
     }

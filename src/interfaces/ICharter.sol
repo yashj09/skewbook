@@ -15,7 +15,8 @@ struct SwapLeg {
 }
 
 /// @notice Everything a caller can do to a Charter vault. Shares are ERC-6909 id `SHARES` on the hook itself.
-/// @dev Mandate-rule errors live in `MandateLib`, oracle errors in `OraclePriceLib`.
+/// @dev Mandate-rule errors live in `MandateLib` (the feed gate's `OracleDeviation` among them), oracle errors
+/// in `OraclePriceLib`, the payment error in `PositionLib`.
 interface ICharter {
     event Deposited(address indexed sender, address indexed receiver, uint256 shares, uint256 amount0, uint256 amount1);
     event Withdrawn(address indexed owner, address indexed receiver, uint256 shares, uint256 amount0, uint256 amount1);
@@ -55,8 +56,11 @@ interface ICharter {
 
     /// @notice Add up to the given amounts in the vault's current proportions and mint shares for them.
     /// @dev Pays a pro-rata slice of every holding in kind, rounded against the depositor; pool spot never
-    /// prices a share. The first deposit sets the ratio, locks dead shares and opens epoch 0. Settles an
-    /// overdue epoch first, and reverts `AumCapExceeded` if NAV would pass `aumCap()`.
+    /// prices a share. The first deposit sets the ratio, locks dead shares and opens epoch 0. Every deposit
+    /// reverts `MandateLib.OracleDeviation` unless pool spot is within `maxDeviation` ticks of the feed: the
+    /// first deposit's split between position and idle is decided at spot. Settles an overdue epoch first,
+    /// reverts `Slippage` if fewer than `minShares` or more than either budget, `AumCapExceeded` if NAV would
+    /// pass `aumCap()`, and `PositionLib.NotPlainErc20` if a token delivers other than it was asked to.
     /// @return shares minted to `receiver`
     /// @return amount0 actually pulled from the caller
     /// @return amount1 actually pulled from the caller
@@ -86,7 +90,8 @@ interface ICharter {
     /// oracle; below the relative mark, burn the part of each escrowed fee the vault gave back; release the
     /// tranches that vest; on a new high of NAV over HODL, mint the performance fee at the epoch's own rate
     /// into escrow; append the curator's record and open the next epoch. Reverts `NoEpoch` before the first
-    /// deposit.
+    /// deposit. Later than `endsAt + pay.settlementGrace` it is late: it still claws back, but pays no fee,
+    /// releases nothing and earns no AUM-cap step, and the next on-time settlement does what it skipped.
     function settleEpoch() external returns (EpochRecord memory);
 
     /// @notice Apply the pending mandate once its timelock has passed. Never touches `curatorPaused`.
@@ -131,7 +136,7 @@ interface ICharter {
     function nav() external view returns (uint256);
 
     /// @notice The deposit ceiling on NAV, derived from the running epoch's pay terms and its curator's
-    /// record (the mandate's, before the first deposit).
+    /// record (the mandate's, before the first deposit): one step per on-time epoch whose ratio rose.
     function aumCap() external view returns (uint256);
 
     function trackRecord(address curator) external view returns (EpochRecord[] memory);
