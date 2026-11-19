@@ -50,6 +50,8 @@ struct Mandate {
 /// @notice What `checkRebalance` judges. Gathered once by the hook, before it touches the pool.
 struct RebalanceSnapshot {
     uint48 timestamp;
+    /// The running epoch's end; 0 before the first deposit opens one.
+    uint48 epochEndsAt;
     uint48 lastRebalanceAt;
     uint16 rebalancesThisEpoch;
     int24 spotTick;
@@ -59,6 +61,8 @@ struct RebalanceSnapshot {
     int24 tickLower;
     int24 tickUpper;
     int24 tickSpacing;
+    /// The swap leg's input; 0 for a swapless re-range.
+    uint128 swapAmountIn;
 }
 
 /// @notice Every mandate rule as a pure function. The hook gathers observations and applies effects;
@@ -68,6 +72,7 @@ library MandateLib {
     using LPFeeLibrary for uint24;
 
     error InvalidMandate();
+    error EpochOverdue(uint48 endsAt);
     error Cooldown(uint48 readyAt);
     error Budget(uint16 used, uint16 budget);
     error OracleDeviation(int24 spotTick, int24 referenceTick, uint24 maxDeviation);
@@ -81,7 +86,7 @@ library MandateLib {
     /// @dev Runs on every write of a mandate: the constructor's, the owner's and the guardian's. A zero
     /// budget, epoch length or oracle age, or crossed widths, would brick rebalancing, deposits or
     /// settlement. A spacing below 1 is refused before the width checks divide by it.
-    function validate(Mandate memory m, int24 tickSpacing) internal pure {
+    function validate(Mandate memory m, int24 tickSpacing) public pure {
         bool valid = tickSpacing > 0 && m.curator != address(0) && m.pay.perfFeeBps <= 10_000 && m.epochLength > 0
             && m.rebalanceBudget >= 1 && m.oracleMaxAge > 0 && m.minWidth > 0 && m.minWidth <= m.maxWidth
             && m.minWidth % tickSpacing == 0 && m.maxWidth % tickSpacing == 0 && m.maxLossBps <= 10_000
@@ -96,13 +101,32 @@ library MandateLib {
             && (v.fee.isDynamicFee() || v.fee.isValid()) && v.hooks.isValidHookAddress(v.fee);
     }
 
+    /// @notice Write `m` into `to`, field by field.
+    /// @dev Linked, and field by field through a storage pointer, so the copy is emitted once and outside
+    /// Charter. A field added to `Mandate` must be added here (test/Roles.t.sol
+    /// `test_mandateWrites_keepEveryField` catches a miss).
+    function store(Mandate storage to, Mandate memory m) public {
+        to.curator = m.curator;
+        to.pay = m.pay;
+        to.epochLength = m.epochLength;
+        to.rebalanceBudget = m.rebalanceBudget;
+        to.cooldown = m.cooldown;
+        to.maxDeviation = m.maxDeviation;
+        to.intraBlockDelta = m.intraBlockDelta;
+        to.minWidth = m.minWidth;
+        to.maxWidth = m.maxWidth;
+        to.maxLossBps = m.maxLossBps;
+        to.oracleMaxAge = m.oracleMaxAge;
+        to.venue = m.venue;
+    }
+
     /// @notice True when `next` gives the curator no power `current` did not, field by field.
     /// @dev The guardian's whole authority. A field added to `Mandate` must be added here, or the
     /// guardian can change it freely: compare all fields explicitly, no default branch.
     /// The venue may only stay as it is or become swapless: any other venue is a different counterparty.
     /// `oracleMaxAge` is fixed: deposits and settlement read the feed too, so a shorter age than the feed's
     /// heartbeat would let the guardian stop them, not just the curator.
-    function tightens(Mandate memory current, Mandate memory next) internal pure returns (bool) {
+    function tightens(Mandate memory current, Mandate memory next) public pure returns (bool) {
         return next.curator == current.curator && next.epochLength == current.epochLength
             && (next.venue.tickSpacing == 0 || _sameVenue(current.venue, next.venue))
             && next.pay.perfFeeBps <= current.pay.perfFeeBps && next.pay.aumCapBase <= current.pay.aumCapBase
@@ -117,10 +141,13 @@ library MandateLib {
         return a.fee == b.fee && a.tickSpacing == b.tickSpacing && address(a.hooks) == address(b.hooks);
     }
 
-    /// @notice The pre-trade gate. Reverts with the first rule broken, in this order: `Cooldown`, `Budget`,
-    /// `OracleDeviation` (external feed, then truncated tick), `IntraBlockMove`, `Width`, `MisalignedRange`.
-    /// The first rebalance (`lastRebalanceAt == 0`) has no cooldown.
-    function checkRebalance(Mandate memory m, RebalanceSnapshot memory s) internal pure {
+    /// @notice The pre-trade gate. Reverts with the first rule broken, in this order: `EpochOverdue`,
+    /// `Cooldown`, `Budget`, `OracleDeviation` (external feed, then truncated tick), `IntraBlockMove`, `Width`,
+    /// `MisalignedRange`, `SwapLegNotAllowed`. The first rebalance (`lastRebalanceAt == 0`) has no cooldown.
+    /// @dev A rebalance after `endsAt` would spend a closed epoch's budget and move the NAV it is scored on;
+    /// `settleEpoch` opens the next one first. With no epoch yet (`epochEndsAt == 0`) there is nothing to move.
+    function checkRebalance(Mandate memory m, RebalanceSnapshot memory s) public pure {
+        if (s.timestamp >= s.epochEndsAt) revert EpochOverdue(s.epochEndsAt);
         if (s.lastRebalanceAt != 0) {
             uint48 readyAt = s.lastRebalanceAt + m.cooldown;
             if (s.timestamp < readyAt) revert Cooldown(readyAt);
@@ -140,6 +167,8 @@ library MandateLib {
         if (s.tickLower % s.tickSpacing != 0 || s.tickUpper % s.tickSpacing != 0) {
             revert MisalignedRange(s.tickLower, s.tickUpper);
         }
+        // Before the trade: a swapless venue's key names a pool that can never exist.
+        if (s.swapAmountIn > 0 && m.venue.tickSpacing == 0) revert SwapLegNotAllowed();
         // Stretch (skew cap on idle inventory) would be a post-trade check next to checkSwapLeg.
     }
 
@@ -153,7 +182,7 @@ library MandateLib {
     /// @param amountIn what the vault paid, in the input currency
     /// @param amountOut what the vault received, in the output currency
     function checkSwapLeg(Mandate memory m, OraclePrice price, bool zeroForOne, uint256 amountIn, uint256 amountOut)
-        internal
+        public
         pure
     {
         if (m.venue.tickSpacing == 0) revert SwapLegNotAllowed();

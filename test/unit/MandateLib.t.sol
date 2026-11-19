@@ -41,6 +41,7 @@ contract MandateLibUnitTest is Test {
     function _snapshot() internal pure returns (RebalanceSnapshot memory) {
         return RebalanceSnapshot({
             timestamp: NOW,
+            epochEndsAt: NOW + 1 hours,
             lastRebalanceAt: NOW - 1 hours,
             rebalancesThisEpoch: 3,
             spotTick: 30,
@@ -49,7 +50,8 @@ contract MandateLibUnitTest is Test {
             blockOpenTick: 30,
             tickLower: -600,
             tickUpper: 600,
-            tickSpacing: SPACING
+            tickSpacing: SPACING,
+            swapAmountIn: 1e18
         });
     }
 
@@ -280,6 +282,20 @@ contract MandateLibUnitTest is Test {
         this.check(_mandate(), s);
     }
 
+    function test_checkRebalance_epochOverdue() public {
+        RebalanceSnapshot memory s = _snapshot();
+        s.epochEndsAt = s.timestamp + 1;
+        this.check(_mandate(), s);
+
+        s.epochEndsAt = s.timestamp;
+        vm.expectRevert(abi.encodeWithSelector(MandateLib.EpochOverdue.selector, s.timestamp));
+        this.check(_mandate(), s);
+
+        s.epochEndsAt = 0;
+        vm.expectRevert(abi.encodeWithSelector(MandateLib.EpochOverdue.selector, uint48(0)));
+        this.check(_mandate(), s);
+    }
+
     function test_checkRebalance_cooldown() public {
         RebalanceSnapshot memory s = _snapshot();
         s.timestamp = s.lastRebalanceAt + 1 hours;
@@ -369,14 +385,30 @@ contract MandateLibUnitTest is Test {
         this.check(_mandate(), s);
     }
 
+    function test_checkRebalance_swaplessMandateRefusesASwapLegBeforeTheTrade() public {
+        Mandate memory m = _mandate();
+        m.venue = SwapVenue({fee: 0, tickSpacing: 0, hooks: IHooks(address(0))});
+        RebalanceSnapshot memory s = _snapshot();
+        vm.expectRevert(MandateLib.SwapLegNotAllowed.selector);
+        this.check(m, s);
+
+        s.swapAmountIn = 0;
+        this.check(m, s);
+    }
+
     function test_checkRebalance_reportsTheFirstBrokenRuleInOrder() public {
         RebalanceSnapshot memory s = _snapshot();
+        s.epochEndsAt = 0;
         s.timestamp = s.lastRebalanceAt;
         s.rebalancesThisEpoch = 9;
         s.oracleTick = 5_000;
         s.blockOpenTick = -5_000;
         (s.tickLower, s.tickUpper) = (1, 2);
 
+        vm.expectPartialRevert(MandateLib.EpochOverdue.selector);
+        this.check(_mandate(), s);
+
+        s.epochEndsAt = NOW + 1 hours;
         vm.expectPartialRevert(MandateLib.Cooldown.selector);
         this.check(_mandate(), s);
 
@@ -395,6 +427,16 @@ contract MandateLibUnitTest is Test {
         s.blockOpenTick = s.spotTick;
         vm.expectPartialRevert(MandateLib.Width.selector);
         this.check(_mandate(), s);
+
+        (s.tickLower, s.tickUpper) = (-599, 601);
+        vm.expectPartialRevert(MandateLib.MisalignedRange.selector);
+        this.check(_mandate(), s);
+
+        Mandate memory swapless = _mandate();
+        swapless.venue = SwapVenue({fee: 0, tickSpacing: 0, hooks: IHooks(address(0))});
+        (s.tickLower, s.tickUpper) = (-600, 600);
+        vm.expectRevert(MandateLib.SwapLegNotAllowed.selector);
+        this.check(swapless, s);
     }
 
     // ---------------------------------------------------------------- checkSwapLeg

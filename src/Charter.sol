@@ -11,11 +11,9 @@ import {IUnlockCallback} from "@uniswap/v4-core/src/interfaces/callback/IUnlockC
 import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
 import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
 import {LPFeeLibrary} from "@uniswap/v4-core/src/libraries/LPFeeLibrary.sol";
-import {Position} from "@uniswap/v4-core/src/libraries/Position.sol";
 import {SqrtPriceMath} from "@uniswap/v4-core/src/libraries/SqrtPriceMath.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
 import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
-import {TransientStateLibrary} from "@uniswap/v4-core/src/libraries/TransientStateLibrary.sol";
 import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
 import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "@uniswap/v4-core/src/types/BeforeSwapDelta.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
@@ -24,7 +22,6 @@ import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 import {LiquidityAmounts} from "@uniswap/v4-periphery/src/libraries/LiquidityAmounts.sol";
 
-import {NotImplemented} from "./NotImplemented.sol";
 import {ICharter, SwapLeg} from "./interfaces/ICharter.sol";
 import {IPriceOracle} from "./interfaces/IPriceOracle.sol";
 import {Mandate, MandateLib} from "./libraries/MandateLib.sol";
@@ -39,6 +36,7 @@ import {
     TrackRecord,
     TrackRecordLib
 } from "./libraries/ParLite.sol";
+import {Range, Rebalance, RebalanceLib} from "./libraries/RebalanceLib.sol";
 import {Holdings, ShareMath, Slice} from "./libraries/ShareMath.sol";
 import {TickTrail, Trail} from "./libraries/TickTrail.sol";
 import {Valuation} from "./libraries/Valuation.sol";
@@ -75,7 +73,6 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     using LPFeeLibrary for uint24;
     using PoolIdLibrary for PoolKey;
     using StateLibrary for IPoolManager;
-    using TransientStateLibrary for IPoolManager;
     using TrackRecordLib for TrackRecord;
 
     /// @notice ERC-6909 id of the vault share.
@@ -88,11 +85,6 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         Rebalance,
         PullToIdle,
         CollectFees
-    }
-
-    struct Range {
-        int24 tickLower;
-        int24 tickUpper;
     }
 
     struct Pending {
@@ -127,18 +119,19 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     mapping(address curator => TrackRecord) internal _records;
 
     /// @dev The swap leg runs an external pool's hooks mid-rebalance, while the position is out of the pool
-    /// and `holdings()` is wrong. Nothing that reads holdings may run then.
+    /// and the freed tokens sit in this unlock's deltas, not in `holdings()`. Nothing that reads holdings,
+    /// and no swap on Charter's pool, may run then.
     bool private transient _entered;
 
     modifier nonReentrant() {
-        _enter();
+        _notEntered();
+        _entered = true;
         _;
         _entered = false;
     }
 
-    function _enter() private {
+    function _notEntered() private view {
         if (_entered) revert Reentrancy();
-        _entered = true;
     }
 
     modifier onlyPoolManager() {
@@ -217,25 +210,12 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     }
 
     /// @dev The only writer of a stored mandate, and `_load` the only reader of a whole one. Legacy codegen
-    /// inlines a packed struct copy at every site, which alone put Charter over EIP-170. Copying field by
-    /// field through a storage pointer emits it once; a field added to `Mandate` must be added here
-    /// (test/Roles.t.sol `test_mandateWrites_keepEveryField` catches a miss).
+    /// inlines a packed struct copy at every site, which alone put Charter over EIP-170; see `MandateLib.store`.
     function _store(Mandate storage to, Mandate memory m) private {
-        to.curator = m.curator;
-        to.pay = m.pay;
-        to.epochLength = m.epochLength;
-        to.rebalanceBudget = m.rebalanceBudget;
-        to.cooldown = m.cooldown;
-        to.maxDeviation = m.maxDeviation;
-        to.intraBlockDelta = m.intraBlockDelta;
-        to.minWidth = m.minWidth;
-        to.maxWidth = m.maxWidth;
-        to.maxLossBps = m.maxLossBps;
-        to.oracleMaxAge = m.oracleMaxAge;
-        to.venue = m.venue;
+        MandateLib.store(to, m);
     }
 
-    function _load(Mandate storage from) private view returns (Mandate memory) {
+    function _load(Mandate storage from) private pure returns (Mandate memory) {
         return from;
     }
 
@@ -289,12 +269,15 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         revert LiquidityOnlyViaCharter();
     }
 
-    /// @dev Must stay O(1) and must never revert for a legal swap: a revert here bricks the pool.
+    /// @dev Must stay O(1) and must never revert outside a Charter op: a revert here bricks the pool. Inside
+    /// one it must: mid-rebalance the pool is empty, and a swap from the venue's hooks would move spot for
+    /// free just before the add.
     function beforeSwap(address, PoolKey calldata, SwapParams calldata, bytes calldata)
         external
         onlyPoolManager
         returns (bytes4, BeforeSwapDelta, uint24)
     {
+        _notEntered();
         if (_trail.blockNumber != block.number) {
             (, int24 tick,,) = poolManager.getSlot0(poolId);
             _trail = TickTrail.observe(_trail, tick, uint48(block.number));
@@ -326,7 +309,7 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
             _mintShares(receiver, shares);
         }
         if (shares < minShares) revert Slippage();
-        uint256 value = Valuation.nav(holdings(), price);
+        uint256 value = Valuation.nav(_holdings(), price);
         uint256 cap = aumCap();
         if (value > cap) revert AumCapExceeded(value, cap);
         emit Deposited(msg.sender, receiver, shares, amount0, amount1);
@@ -351,19 +334,18 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
 
     /// @inheritdoc ICharter
     function rebalance(int24 tickLower, int24 tickUpper, SwapLeg calldata swap) external onlyCurator nonReentrant {
-        // TODO: price = OraclePriceLib.read(oracle, m.oracleMaxAge); spot = slot0 tick
-        // TODO: MandateLib.checkRebalance(m, RebalanceSnapshot({
-        //           timestamp, _lastRebalanceAt, _epoch.rebalances, spot, price.tick(), _trail.truncatedTick,
-        //           TickTrail.blockOpenTick(_trail, spot, block.number), tickLower, tickUpper, tickSpacing}))
-        // TODO: in one unlock (Op.Rebalance):
-        //         1. _modifyPosition(-all) on the old range
-        //         2. if swap.amountIn > 0: poolManager.swap(_venueKey(), exact in, no price limit)
-        //            MandateLib.checkSwapLeg(m, price, swap.zeroForOne, paid, received)
-        //         3. _range = (tickLower, tickUpper)
-        //            _modifyPosition(+LiquidityAmounts.getLiquidityForAmounts(spot, range, idle claims + open deltas))
-        //         4. _settleClaims(currency) for each: no ERC-20 moves, only claims
-        // TODO: _epoch.rebalances++; _lastRebalanceAt = block.timestamp; emit Rebalanced
-        revert NotImplemented();
+        Rebalance memory r = Rebalance({
+            tickLower: tickLower,
+            tickUpper: tickUpper,
+            zeroForOne: swap.zeroForOne,
+            amountIn: swap.amountIn,
+            price: OraclePriceLib.read(oracle, _mandate.oracleMaxAge)
+        });
+        RebalanceLib.check(poolManager, poolId, _mandate, _epoch, _trail, _lastRebalanceAt, tickSpacing, r);
+        _epoch.rebalances++;
+        _lastRebalanceAt = uint48(block.timestamp);
+        uint128 liquidity = abi.decode(_unlock(abi.encode(Op.Rebalance, r)), (uint128));
+        emit Rebalanced(msg.sender, tickLower, tickUpper, liquidity, swap);
     }
 
     // ---------------------------------------------------------------- anyone
@@ -439,11 +421,12 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     }
 
     /// @inheritdoc ICharter
+    /// @dev Reads no oracle, epoch or mandate, so a dead feed cannot stop it. A second call finds no
+    /// liquidity and does nothing.
     function pullToIdle() external onlyGuardian nonReentrant {
-        // TODO: if the position has liquidity, one unlock (Op.PullToIdle): _modifyPosition(-all), then
-        //       _settleClaims(currency) for each
-        // TODO: emit PulledToIdle. A second call finds no liquidity and does nothing.
-        revert NotImplemented();
+        if (_positionLiquidity() == 0) return;
+        _unlock(abi.encode(Op.PullToIdle));
+        emit PulledToIdle();
     }
 
     // ---------------------------------------------------------------- PoolManager
@@ -469,8 +452,15 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
             _collectFees();
             return "";
         }
-        // TODO: Op.Rebalance, Op.PullToIdle
-        revert NotImplemented();
+        if (op == Op.Rebalance) {
+            (, Rebalance memory r) = abi.decode(data, (Op, Rebalance));
+            return abi.encode(RebalanceLib.run(poolManager, poolKey(), _range, _epoch, _mandate, r));
+        }
+        // Op.PullToIdle
+        _modifyPosition(-int256(uint256(_positionLiquidity())));
+        _settleClaims(currency0);
+        _settleClaims(currency1);
+        return "";
     }
 
     /// @dev The first deposit sets the ratio: the whole budget goes in, as much of it as fits into the
@@ -496,7 +486,7 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
             if (liquidity > 0) _modifyPosition(int256(uint256(liquidity)));
         } else {
             _collectFees();
-            Holdings memory h = holdings();
+            Holdings memory h = _holdings();
             (uint256 position0, uint256 position1) = _chargeAtSpot(h);
             shares = ShareMath.sharesForBudget(h, position0, position1, supply, amount0Max, amount1Max);
             if (shares == 0) revert ShareMath.DepositTooSmall();
@@ -515,7 +505,7 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
 
     function _withdrawOp(address receiver, uint256 supply, uint256 shares) private returns (bytes memory) {
         _collectFees();
-        Slice memory slice = ShareMath.sliceOut(holdings(), supply, shares);
+        Slice memory slice = ShareMath.sliceOut(_holdings(), supply, shares);
         BalanceDelta released;
         if (slice.liquidity > 0) released = _modifyPosition(-int256(uint256(slice.liquidity)));
         uint256 amount0 = slice.idle0 + uint128(released.amount0());
@@ -536,12 +526,8 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         _settleClaims(currency1);
     }
 
-    /// @dev Nets this contract's open delta in `currency` against its idle claims: a credit is minted, a
-    /// debt burned. Every op ends here, so only `_pay` and `take` ever move an ERC-20.
     function _settleClaims(Currency currency) private {
-        int256 delta = poolManager.currencyDelta(address(this), currency);
-        if (delta > 0) poolManager.mint(address(this), currency.toId(), uint256(delta));
-        else if (delta < 0) poolManager.burn(address(this), currency.toId(), uint256(-delta));
+        RebalanceLib.settleClaims(poolManager, currency);
     }
 
     function _pay(Currency currency, address payer, uint256 amount) private {
@@ -583,9 +569,16 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         return (_load(_pending.mandate), _pending.executableAt);
     }
 
+    /// @dev Reverts `Reentrancy` inside a Charter op, when part of the vault sits in unlock deltas this
+    /// cannot see; `nav()` likewise.
+    function holdings() external view returns (Holdings memory) {
+        _notEntered();
+        return _holdings();
+    }
+
     /// @dev Derived on every call, all from the PoolManager: idle is the hook's ERC-6909 claims, liquidity
     /// is the position's. There is no stored copy to drift, and a token sent to the hook is not NAV.
-    function holdings() public view returns (Holdings memory) {
+    function _holdings() private view returns (Holdings memory) {
         return Holdings({
             idle0: _claims(currency0),
             idle1: _claims(currency1),
@@ -600,10 +593,7 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     }
 
     function _positionLiquidity() private view returns (uint128) {
-        Range memory r = _range;
-        return poolManager.getPositionLiquidity(
-            poolId, Position.calculatePositionKey(address(this), r.tickLower, r.tickUpper, bytes32(0))
-        );
+        return RebalanceLib.positionLiquidity(poolManager, poolId, _range);
     }
 
     function epoch() external view returns (EpochState memory) {
@@ -611,7 +601,8 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     }
 
     function nav() external view returns (uint256) {
-        return Valuation.nav(holdings(), OraclePriceLib.read(oracle, _mandate.oracleMaxAge));
+        _notEntered();
+        return Valuation.nav(_holdings(), OraclePriceLib.read(oracle, _mandate.oracleMaxAge));
     }
 
     function aumCap() public view returns (uint256) {
@@ -629,20 +620,8 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
 
     // ---------------------------------------------------------------- single writers
 
-    /// @dev The only call site of `poolManager.modifyLiquidity`. Books the fees the call collected into
-    /// `_epoch.fees0/1` and returns the rest, so no caller can forget the fee accounting.
-    function _modifyPosition(int256 liquidityDelta) private returns (BalanceDelta principal) {
-        Range memory r = _range;
-        (BalanceDelta callerDelta, BalanceDelta feesAccrued) = poolManager.modifyLiquidity(
-            poolKey(),
-            ModifyLiquidityParams({
-                tickLower: r.tickLower, tickUpper: r.tickUpper, liquidityDelta: liquidityDelta, salt: bytes32(0)
-            }),
-            ""
-        );
-        _epoch.fees0 += uint128(feesAccrued.amount0());
-        _epoch.fees1 += uint128(feesAccrued.amount1());
-        return callerDelta - feesAccrued;
+    function _modifyPosition(int256 liquidityDelta) private returns (BalanceDelta) {
+        return RebalanceLib.modify(poolManager, poolKey(), _range, _epoch, liquidityDelta);
     }
 
     /// @dev The only place an epoch closes, fee shares are minted and the next epoch opens. Runs at most
@@ -654,7 +633,7 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         Settlement memory s = ParLite.settle(
             e,
             EpochClose({
-                nav: Valuation.nav(holdings(), price),
+                nav: Valuation.nav(_holdings(), price),
                 supply: totalShares,
                 price: price,
                 highWaterMark: record.highWaterMark
@@ -670,7 +649,7 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     /// @dev Copies the mandate's curator, pay terms and epoch length into the new epoch, snapshots the HODL
     /// basket at the oracle, and starts a first-time curator's high-water mark at today's NAV per share.
     function _openEpoch(OraclePrice price) private {
-        (uint256 amount0, uint256 amount1) = Valuation.amountsAt(holdings(), price);
+        (uint256 amount0, uint256 amount1) = Valuation.amountsAt(_holdings(), price);
         uint256 supply = totalShares;
         address curator = _mandate.curator;
         _epoch = EpochState({

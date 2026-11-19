@@ -4,7 +4,7 @@ Curated liquidity on Uniswap v4 that pays the curator only for beating HODL.
 
 Charter is a hook that opens its own pool and is its only LP. LPs deposit into the hook and hold ERC-6909 shares. A curator moves the hook's liquidity inside an on-chain mandate. The curator is paid a performance fee only on NAV per share above both their high-water mark and the value of simply holding, and builds a per-epoch track record on-chain. LPs can always withdraw, with no fee.
 
-**Status: design sketch.** Types, signatures and module boundaries are in place. Every non-trivial body reverts `NotImplemented()`. Read [DESIGN.md](DESIGN.md) first.
+**Status: contracts filled in.** Every entry point is implemented and tested; the replay and the threat model are next. Read [DESIGN.md](DESIGN.md) first.
 
 ## Build and test
 
@@ -13,7 +13,7 @@ forge build
 forge test
 ```
 
-The flag, pool-binding and sole-LP tests pass. Everything else fails with `NotImplemented()` until the sketch is filled in.
+Every suite passes. Charter links two libraries, `MandateLib` and `RebalanceLib`; forge deploys and links them in tests and scripts.
 
 ## Scripts
 
