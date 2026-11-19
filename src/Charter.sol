@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import {ERC20} from "solmate/src/tokens/ERC20.sol";
-import {SafeTransferLib} from "solmate/src/utils/SafeTransferLib.sol";
-
 import {ERC6909} from "@uniswap/v4-core/src/ERC6909.sol";
 import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {IUnlockCallback} from "@uniswap/v4-core/src/interfaces/callback/IUnlockCallback.sol";
 import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
 import {LPFeeLibrary} from "@uniswap/v4-core/src/libraries/LPFeeLibrary.sol";
-import {SqrtPriceMath} from "@uniswap/v4-core/src/libraries/SqrtPriceMath.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
 import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
@@ -19,7 +15,6 @@ import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 import {PoolId, PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
-import {LiquidityAmounts} from "@uniswap/v4-periphery/src/libraries/LiquidityAmounts.sol";
 
 import {ICharter, SwapLeg} from "./interfaces/ICharter.sol";
 import {IPriceOracle} from "./interfaces/IPriceOracle.sol";
@@ -34,10 +29,11 @@ import {
     Settlement,
     Tenure,
     TrackRecord,
-    TrackRecordLib
+    TrackRecordLib,
+    Tranche
 } from "./libraries/ParLite.sol";
 import {Range, Rebalance, RebalanceLib} from "./libraries/RebalanceLib.sol";
-import {Holdings, ShareMath, Slice} from "./libraries/ShareMath.sol";
+import {Holdings, ShareMath} from "./libraries/ShareMath.sol";
 import {TickTrail, Trail} from "./libraries/TickTrail.sol";
 import {Valuation} from "./libraries/Valuation.sol";
 
@@ -120,6 +116,9 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     /// @dev The running epoch's curator's. One curator runs at a time, so one tenure is live.
     Tenure internal _tenure;
     mapping(address curator => TrackRecord) internal _records;
+    /// @dev Fees held for curators, oldest first, at most `ParLite.MAX_VEST_EPOCHS`. Their shares are this
+    /// contract's own balance, inside `totalShares`.
+    Tranche[] internal _escrow;
 
     /// @dev The swap leg runs an external pool's hooks mid-rebalance, while the position is out of the pool
     /// and the freed tokens sit in this unlock's deltas, not in `holdings()`. Nothing that reads holdings,
@@ -466,94 +465,27 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         return "";
     }
 
-    /// @dev The first deposit sets the ratio: the whole budget goes in, as much of it as fits into the
-    /// range at spot becomes liquidity and the rest idle claims. Later deposits pay `sliceIn` in kind.
     function _depositOp(address payer, uint256 supply, uint256 amount0Max, uint256 amount1Max)
         private
         returns (bytes memory)
     {
-        uint256 shares;
-        uint256 amount0 = amount0Max;
-        uint256 amount1 = amount1Max;
-        if (supply == 0) {
-            shares = ShareMath.seedShares(amount0Max, amount1Max);
-            Range memory r = _range;
-            (uint160 sqrtPriceX96,,,) = poolManager.getSlot0(poolId);
-            uint128 liquidity = LiquidityAmounts.getLiquidityForAmounts(
-                sqrtPriceX96,
-                TickMath.getSqrtPriceAtTick(r.tickLower),
-                TickMath.getSqrtPriceAtTick(r.tickUpper),
-                amount0Max,
-                amount1Max
-            );
-            if (liquidity > 0) _modifyPosition(int256(uint256(liquidity)));
-        } else {
-            _collectFees();
-            Holdings memory h = _holdings();
-            (uint256 position0, uint256 position1) = _chargeAtSpot(h);
-            shares = ShareMath.sharesForBudget(h, position0, position1, supply, amount0Max, amount1Max);
-            if (shares == 0) revert ShareMath.DepositTooSmall();
-            Slice memory slice = ShareMath.sliceIn(h, supply, shares);
-            BalanceDelta charged;
-            if (slice.liquidity > 0) charged = _modifyPosition(int256(uint256(slice.liquidity)));
-            amount0 = slice.idle0 + uint128(-charged.amount0());
-            amount1 = slice.idle1 + uint128(-charged.amount1());
-        }
-        _pay(currency0, payer, amount0);
-        _pay(currency1, payer, amount1);
-        _settleClaims(currency0);
-        _settleClaims(currency1);
+        (uint256 shares, uint256 amount0, uint256 amount1) =
+            RebalanceLib.deposit(poolManager, poolKey(), _range, _epoch, payer, supply, amount0Max, amount1Max);
         return abi.encode(shares, amount0, amount1);
     }
 
     function _withdrawOp(address receiver, uint256 supply, uint256 shares) private returns (bytes memory) {
-        _collectFees();
-        Slice memory slice = ShareMath.sliceOut(_holdings(), supply, shares);
-        BalanceDelta released;
-        if (slice.liquidity > 0) released = _modifyPosition(-int256(uint256(slice.liquidity)));
-        uint256 amount0 = slice.idle0 + uint128(released.amount0());
-        uint256 amount1 = slice.idle1 + uint128(released.amount1());
-        if (amount0 > 0) poolManager.take(currency0, receiver, amount0);
-        if (amount1 > 0) poolManager.take(currency1, receiver, amount1);
-        _settleClaims(currency0);
-        _settleClaims(currency1);
+        (uint256 amount0, uint256 amount1) =
+            RebalanceLib.withdraw(poolManager, poolKey(), _range, _epoch, receiver, supply, shares);
         return abi.encode(amount0, amount1);
     }
 
-    /// @dev Turns the position's accrued swap fees into idle claims, so the next slice cut includes them and
-    /// every share owns its part.
     function _collectFees() private {
-        if (_positionLiquidity() == 0) return;
-        _modifyPosition(0);
-        _settleClaims(currency0);
-        _settleClaims(currency1);
+        RebalanceLib.collectFees(poolManager, poolKey(), _range, _epoch);
     }
 
     function _settleClaims(Currency currency) private {
         RebalanceLib.settleClaims(poolManager, currency);
-    }
-
-    function _pay(Currency currency, address payer, uint256 amount) private {
-        if (amount == 0) return;
-        poolManager.sync(currency);
-        SafeTransferLib.safeTransferFrom(ERC20(Currency.unwrap(currency)), payer, address(poolManager), amount);
-        poolManager.settle();
-    }
-
-    /// @dev What `Pool.modifyLiquidity` would charge, rounded up, to add `h.liquidity` on `h`'s range now.
-    /// Spot only sizes the request; the price paid is `sliceIn`, in kind.
-    function _chargeAtSpot(Holdings memory h) private view returns (uint256 amount0, uint256 amount1) {
-        (uint160 sqrtPriceX96, int24 tick,,) = poolManager.getSlot0(poolId);
-        uint160 sqrtLower = TickMath.getSqrtPriceAtTick(h.tickLower);
-        uint160 sqrtUpper = TickMath.getSqrtPriceAtTick(h.tickUpper);
-        if (tick < h.tickLower) {
-            amount0 = SqrtPriceMath.getAmount0Delta(sqrtLower, sqrtUpper, h.liquidity, true);
-        } else if (tick < h.tickUpper) {
-            amount0 = SqrtPriceMath.getAmount0Delta(sqrtPriceX96, sqrtUpper, h.liquidity, true);
-            amount1 = SqrtPriceMath.getAmount1Delta(sqrtLower, sqrtPriceX96, h.liquidity, true);
-        } else {
-            amount1 = SqrtPriceMath.getAmount1Delta(sqrtLower, sqrtUpper, h.liquidity, true);
-        }
     }
 
     // ---------------------------------------------------------------- views
@@ -579,20 +511,8 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         return _holdings();
     }
 
-    /// @dev Derived on every call, all from the PoolManager: idle is the hook's ERC-6909 claims, liquidity
-    /// is the position's. There is no stored copy to drift, and a token sent to the hook is not NAV.
     function _holdings() private view returns (Holdings memory) {
-        return Holdings({
-            idle0: _claims(currency0),
-            idle1: _claims(currency1),
-            liquidity: _positionLiquidity(),
-            tickLower: _range.tickLower,
-            tickUpper: _range.tickUpper
-        });
-    }
-
-    function _claims(Currency currency) private view returns (uint256) {
-        return poolManager.balanceOf(address(this), currency.toId());
+        return RebalanceLib.holdings(poolManager, poolKey(), _range);
     }
 
     function _positionLiquidity() private view returns (uint128) {
@@ -621,37 +541,47 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         return _tenure;
     }
 
+    function escrow() external view returns (Tranche[] memory) {
+        return _escrow;
+    }
+
     // ---------------------------------------------------------------- single writers
 
     function _modifyPosition(int256 liquidityDelta) private returns (BalanceDelta) {
         return RebalanceLib.modify(poolManager, poolKey(), _range, _epoch, liquidityDelta);
     }
 
-    /// @dev The only place an epoch closes, fee shares are minted and the next epoch opens. Runs at most
-    /// once per epoch: it moves `_epoch.endsAt` forward.
+    /// @dev The only place an epoch closes, fee shares are minted, burned or released, and the next epoch
+    /// opens. Runs at most once per epoch: it moves `_epoch.endsAt` forward.
     function _settleEpoch(OraclePrice price) private returns (EpochRecord memory) {
         if (_positionLiquidity() > 0) _unlock(abi.encode(Op.CollectFees));
         EpochState memory e = _epoch;
-        Settlement memory s = ParLite.settle(
-            e, _tenure, EpochClose({nav: Valuation.nav(_holdings(), price), supply: totalShares, price: price})
+        Settlement memory s = MandateLib.settle(
+            e, _tenure, _escrow, EpochClose({nav: Valuation.nav(_holdings(), price), supply: totalShares, price: price})
         );
-        if (s.feeShares > 0) _mintShares(e.curator, s.feeShares);
-        uint256 index = _records[e.curator].append(_tenure, s);
-        emit EpochSettled(e.curator, index, s.record, s.feeShares);
+        if (s.burned > 0) _burnShares(address(this), s.burned);
+        if (s.feeShares > 0) _mintShares(address(this), s.feeShares);
+        for (uint256 i; i < s.released.length; i++) {
+            _release(s.released[i].curator, s.released[i].shares);
+        }
+        uint256 index = _records[e.curator].append(_tenure, _escrow, s);
+        emit EpochSettled(e.curator, index, s.record, s.feeShares, s.burned);
         _openEpoch(price);
         return s.record;
     }
 
     /// @dev Copies the mandate's curator, pay terms and epoch length into the new epoch. Under a curator
     /// other than the last epoch's (every curator is nonzero, so the first epoch counts), it starts a tenure
-    /// on what the vault holds at the oracle now. Otherwise the tenure's basket and mark carry on.
+    /// on what the vault holds at the oracle now, and the escrow it inherits is restated into it. Otherwise
+    /// the tenure's basket and mark carry on.
     function _openEpoch(OraclePrice price) private {
         address curator = _mandate.curator;
         if (curator != _epoch.curator) {
             (uint256 amount0, uint256 amount1) = Valuation.amountsAt(_holdings(), price);
-            _tenure.begin(HodlBasket({amount0: amount0, amount1: amount1, shares: totalShares}));
+            _tenure.begin(_escrow, HodlBasket({amount0: amount0, amount1: amount1, shares: totalShares}));
         }
         _epoch = EpochState({
+            index: _epoch.endsAt == 0 ? 0 : _epoch.index + 1,
             startedAt: uint48(block.timestamp),
             endsAt: uint48(block.timestamp + _mandate.epochLength),
             rebalances: 0,
@@ -662,7 +592,8 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         });
     }
 
-    /// @dev With `_burnShares`, the only writers of `totalShares`.
+    /// @dev With `_burnShares`, the only writers of `totalShares`. Fee shares are minted to, and clawed back
+    /// from, this contract's own balance.
     function _mintShares(address to, uint256 amount) private {
         totalShares += amount;
         _mint(to, SHARES, amount);
@@ -671,5 +602,12 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     function _burnShares(address from, uint256 amount) private {
         totalShares -= amount;
         _burn(from, SHARES, amount);
+    }
+
+    /// @dev Hands a vested tranche from escrow to its curator. Supply is unchanged.
+    function _release(address to, uint256 amount) private {
+        balanceOf[address(this)][SHARES] -= amount;
+        balanceOf[to][SHARES] += amount;
+        emit Transfer(msg.sender, address(this), to, SHARES, amount);
     }
 }

@@ -9,21 +9,21 @@ import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 
 import {Mandate, MandateLib, RebalanceSnapshot, SwapVenue} from "../../src/libraries/MandateLib.sol";
 import {OraclePrice, OraclePriceLib} from "../../src/libraries/OraclePrice.sol";
-import {PayTerms} from "../../src/libraries/ParLite.sol";
+import {ParLite, PayTerms} from "../../src/libraries/ParLite.sol";
 import {MockOracle} from "../../src/oracles/MockOracle.sol";
 
 contract MandateLibUnitTest is Test {
     int24 internal constant SPACING = 60;
     uint48 internal constant NOW = 1_700_000_000;
     /// The number of `Mandate` fields `tightens` orders (curator, epochLength, oracleMaxAge and venue excluded).
-    uint256 internal constant ORDERED_FIELDS = 10;
+    uint256 internal constant ORDERED_FIELDS = 11;
 
     // ---------------------------------------------------------------- fixtures
 
     function _mandate() internal pure returns (Mandate memory) {
         return Mandate({
             curator: address(0xC0),
-            pay: PayTerms({perfFeeBps: 2000, aumCapBase: 1_000e18, aumCapStep: 500e18}),
+            pay: PayTerms({perfFeeBps: 2000, aumCapBase: 1_000e18, aumCapStep: 500e18, vestEpochs: 7}),
             epochLength: 1 days,
             rebalanceBudget: 4,
             cooldown: 1 hours,
@@ -86,6 +86,9 @@ contract MandateLibUnitTest is Test {
         m.minWidth = m.maxWidth;
         m.rebalanceBudget = 1;
         m.oracleMaxAge = 1;
+        m.pay.vestEpochs = 1;
+        this.validate(m);
+        m.pay.vestEpochs = ParLite.MAX_VEST_EPOCHS;
         this.validate(m);
     }
 
@@ -105,6 +108,14 @@ contract MandateLibUnitTest is Test {
         m = _mandate();
         m.pay.perfFeeBps = 10_001;
         _expectInvalid(m, "a fee over 100%");
+
+        m = _mandate();
+        m.pay.vestEpochs = 0;
+        _expectInvalid(m, "a fee released at once, which no clawback could reach");
+
+        m = _mandate();
+        m.pay.vestEpochs = ParLite.MAX_VEST_EPOCHS + 1;
+        _expectInvalid(m, "a vesting term past the escrow's bound");
 
         m = _mandate();
         m.epochLength = 0;
@@ -204,7 +215,7 @@ contract MandateLibUnitTest is Test {
             next = _move(next, field, true);
         }
         next = _move(next, 0, false);
-        assertFalse(MandateLib.tightens(_mandate(), next), "nine tightenings do not buy one loosening");
+        assertFalse(MandateLib.tightens(_mandate(), next), "ten tightenings do not buy one loosening");
     }
 
     function test_tightens_rejectsAnyChangeToTheFixedFields() public pure {
@@ -260,6 +271,7 @@ contract MandateLibUnitTest is Test {
         else if (field == 7) m.maxWidth = m.maxWidth + d * SPACING;
         else if (field == 8) m.cooldown = stricter ? m.cooldown + 1 : m.cooldown - 1;
         else if (field == 9) m.minWidth = m.minWidth - d * SPACING;
+        else if (field == 10) m.pay.vestEpochs = stricter ? m.pay.vestEpochs + 1 : m.pay.vestEpochs - 1;
         return m;
     }
 

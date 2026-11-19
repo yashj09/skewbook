@@ -8,7 +8,7 @@ import {LPFeeLibrary} from "@uniswap/v4-core/src/libraries/LPFeeLibrary.sol";
 import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 
 import {OraclePrice} from "./OraclePrice.sol";
-import {PayTerms} from "./ParLite.sol";
+import {EpochClose, EpochState, ParLite, PayTerms, Settlement, Tenure, Tranche} from "./ParLite.sol";
 import {Valuation} from "./Valuation.sol";
 
 /// @notice The one external pool the rebalance swap leg may trade on. Same pair as the Charter pool.
@@ -85,11 +85,13 @@ library MandateLib {
     /// @notice Reverts `InvalidMandate` unless `m` is internally consistent for a pool with `tickSpacing`.
     /// @dev Runs on every write of a mandate: the constructor's, the owner's and the guardian's. A zero
     /// budget, epoch length or oracle age, or crossed widths, would brick rebalancing, deposits or
-    /// settlement. A spacing below 1 is refused before the width checks divide by it.
+    /// settlement. A vesting term of 1 to `ParLite.MAX_VEST_EPOCHS` keeps the escrow, and so the work in
+    /// every settlement, bounded. A spacing below 1 is refused before the width checks divide by it.
     function validate(Mandate memory m, int24 tickSpacing) public pure {
-        bool valid = tickSpacing > 0 && m.curator != address(0) && m.pay.perfFeeBps <= 10_000 && m.epochLength > 0
-            && m.rebalanceBudget >= 1 && m.oracleMaxAge > 0 && m.minWidth > 0 && m.minWidth <= m.maxWidth
-            && m.minWidth % tickSpacing == 0 && m.maxWidth % tickSpacing == 0 && m.maxLossBps <= 10_000
+        bool valid = tickSpacing > 0 && m.curator != address(0) && m.pay.perfFeeBps <= 10_000 && m.pay.vestEpochs >= 1
+            && m.pay.vestEpochs <= ParLite.MAX_VEST_EPOCHS && m.epochLength > 0 && m.rebalanceBudget >= 1
+            && m.oracleMaxAge > 0 && m.minWidth > 0 && m.minWidth <= m.maxWidth && m.minWidth % tickSpacing == 0
+            && m.maxWidth % tickSpacing == 0 && m.maxLossBps <= 10_000
             && (m.venue.tickSpacing == 0 || _isLegalPool(m.venue));
         if (!valid) revert InvalidMandate();
     }
@@ -124,17 +126,18 @@ library MandateLib {
     /// @dev The guardian's whole authority. A field added to `Mandate` must be added here, or the
     /// guardian can change it freely: compare all fields explicitly, no default branch.
     /// The venue may only stay as it is or become swapless: any other venue is a different counterparty.
+    /// A longer `vestEpochs` holds the curator's pay at risk for longer, so it is the stricter one.
     /// `oracleMaxAge` is fixed: deposits and settlement read the feed too, so a shorter age than the feed's
     /// heartbeat would let the guardian stop them, not just the curator.
     function tightens(Mandate memory current, Mandate memory next) public pure returns (bool) {
         return next.curator == current.curator && next.epochLength == current.epochLength
             && (next.venue.tickSpacing == 0 || _sameVenue(current.venue, next.venue))
             && next.pay.perfFeeBps <= current.pay.perfFeeBps && next.pay.aumCapBase <= current.pay.aumCapBase
-            && next.pay.aumCapStep <= current.pay.aumCapStep && next.rebalanceBudget <= current.rebalanceBudget
-            && next.cooldown >= current.cooldown && next.maxDeviation <= current.maxDeviation
-            && next.intraBlockDelta <= current.intraBlockDelta && next.minWidth >= current.minWidth
-            && next.maxWidth <= current.maxWidth && next.maxLossBps <= current.maxLossBps
-            && next.oracleMaxAge == current.oracleMaxAge;
+            && next.pay.aumCapStep <= current.pay.aumCapStep && next.pay.vestEpochs >= current.pay.vestEpochs
+            && next.rebalanceBudget <= current.rebalanceBudget && next.cooldown >= current.cooldown
+            && next.maxDeviation <= current.maxDeviation && next.intraBlockDelta <= current.intraBlockDelta
+            && next.minWidth >= current.minWidth && next.maxWidth <= current.maxWidth
+            && next.maxLossBps <= current.maxLossBps && next.oracleMaxAge == current.oracleMaxAge;
     }
 
     function _sameVenue(SwapVenue memory a, SwapVenue memory b) private pure returns (bool) {
@@ -193,5 +196,17 @@ library MandateLib {
         if (valueOut < FullMath.mulDivRoundingUp(valueIn, 10_000 - m.maxLossBps, 10_000)) {
             revert MaxLoss(valueIn, valueOut, m.maxLossBps);
         }
+    }
+
+    /// @notice `ParLite.settle`, linked: what the epoch's pay terms owe, claw back and release.
+    /// @dev The logic is ParLite's and stays there. This entry point only moves its body out of Charter
+    /// (EIP-170), as `store` does for the mandate copy: Charter reaches it by DELEGATECALL, so it adds no
+    /// trust boundary.
+    function settle(EpochState memory epoch, Tenure memory tenure, Tranche[] memory escrow, EpochClose memory close)
+        public
+        pure
+        returns (Settlement memory)
+    {
+        return ParLite.settle(epoch, tenure, escrow, close);
     }
 }

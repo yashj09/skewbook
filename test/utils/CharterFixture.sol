@@ -18,7 +18,7 @@ import {IPositionManager} from "@uniswap/v4-periphery/src/interfaces/IPositionMa
 import {Bindings, Charter, CHARTER_HOOK_FLAGS} from "../../src/Charter.sol";
 import {SwapLeg} from "../../src/interfaces/ICharter.sol";
 import {Mandate, SwapVenue} from "../../src/libraries/MandateLib.sol";
-import {PayTerms} from "../../src/libraries/ParLite.sol";
+import {PayTerms, Tranche} from "../../src/libraries/ParLite.sol";
 import {MockOracle} from "../../src/oracles/MockOracle.sol";
 
 import {BaseTest} from "./BaseTest.sol";
@@ -79,7 +79,7 @@ abstract contract CharterFixture is BaseTest {
     function _defaultMandate() internal view returns (Mandate memory) {
         return Mandate({
             curator: curator,
-            pay: PayTerms({perfFeeBps: 2000, aumCapBase: 1_000e18, aumCapStep: 500e18}),
+            pay: PayTerms({perfFeeBps: 2000, aumCapBase: 1_000e18, aumCapStep: 500e18, vestEpochs: 7}),
             epochLength: 1 days,
             rebalanceBudget: 4,
             cooldown: 1 hours,
@@ -217,5 +217,21 @@ abstract contract CharterFixture is BaseTest {
 
     function _shares(address who) internal view returns (uint256) {
         return charter.balanceOf(who, SHARES);
+    }
+
+    /// @dev Fee shares Charter holds for `who`, over every live tranche.
+    function _escrowed(address who) internal view returns (uint256 total) {
+        Tranche[] memory tranches = charter.escrow();
+        for (uint256 i; i < tranches.length; i++) {
+            if (tranches[i].curator == who) total += tranches[i].shares;
+        }
+    }
+
+    /// @dev Replaces the mandate through the owner's timelock. It applies from the next epoch that opens.
+    function _replaceMandate(Mandate memory next) internal {
+        vm.prank(owner);
+        charter.proposeMandate(next);
+        vm.warp(block.timestamp + TIMELOCK);
+        charter.executeMandate();
     }
 }

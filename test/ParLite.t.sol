@@ -15,7 +15,8 @@ import {
     ParLite,
     PayTerms,
     Settlement,
-    Tenure
+    Tenure,
+    Tranche
 } from "../src/libraries/ParLite.sol";
 import {MockOracle} from "../src/oracles/MockOracle.sol";
 
@@ -38,8 +39,11 @@ contract ParLiteTest is CharterFixture {
         assertLt(record.alpha, 0, "but the vault sold into the rally and trails holding the opening basket");
         assertEq(record.feePaid, 0, "so no performance fee is charged");
         assertEq(_shares(curator), 0, "and no fee shares are minted");
+        assertEq(charter.escrow().length, 0, "or escrowed");
     }
 
+    /// @dev A loss that wipes out a paid gain takes its escrowed fee with it and returns the mark to
+    /// parity; the part of the loss below parity must still be re-earned before any fee.
     function test_parLite_lossAgainstHodlMustBeReEarnedBeforeAnyFee() public {
         _fundVault();
 
@@ -47,12 +51,11 @@ contract ParLiteTest is CharterFixture {
         _syncOracleToSpot();
         _endEpoch();
         EpochRecord memory first = charter.settleEpoch();
-        uint256 feeShares = _shares(curator);
-        uint256 mark = charter.tenure().relativeHighWaterMark;
+        uint256 feeShares = _escrowed(curator);
         assertGt(first.alpha, 0, "epoch 1: fees at a flat price beat HODL");
         assertGt(first.feePaid, 0, "epoch 1: the curator is paid on the outperformance");
-        assertGt(feeShares, 0, "epoch 1: the fee is minted as shares");
-        assertGt(mark, ParLite.WAD, "epoch 1: the mark moves above parity");
+        assertGt(feeShares, 0, "epoch 1: the fee is escrowed as shares");
+        assertGt(charter.tenure().relativeHighWaterMark, ParLite.WAD, "epoch 1: the mark moves above parity");
 
         _swapOnCharter(true, 40e18);
         _syncOracleToSpot();
@@ -61,16 +64,20 @@ contract ParLiteTest is CharterFixture {
         assertLt(second.ratioChange, 0, "epoch 2: a price move costs the vault against the basket");
         assertLt(second.alpha, 0, "epoch 2: and leaves it behind HODL over the tenure");
         assertGt(second.drawdown, 0, "epoch 2: the ratio closes below the mark");
+        assertEq(_escrowed(curator), 0, "epoch 2: the gain the fee paid for is gone, and so is the fee");
+        assertApproxEqAbs(
+            charter.tenure().relativeHighWaterMark, ParLite.WAD, 2, "epoch 2: the mark falls back to parity"
+        );
 
         _washVolume(5, 1e18);
         _syncOracleToSpot();
         _endEpoch();
         EpochRecord memory third = charter.settleEpoch();
         assertGt(third.ratioChange, 0, "epoch 3: the vault gains on the basket");
-        assertGt(third.drawdown, 0, "epoch 3: but has not made back epoch 2's loss");
+        assertGt(third.drawdown, 0, "epoch 3: but is still behind HODL");
         assertEq(third.feePaid, 0, "epoch 3: so no fee");
-        assertEq(_shares(curator), feeShares, "epoch 3: no new fee shares");
-        assertEq(charter.tenure().relativeHighWaterMark, mark, "the mark moves only on an epoch that paid a fee");
+        assertEq(charter.escrow().length, 0, "epoch 3: nothing escrowed");
+        assertApproxEqAbs(charter.tenure().relativeHighWaterMark, ParLite.WAD, 2, "the mark stays at parity");
     }
 
     /// @dev Fault 3 of a share-price high-water mark: in a falling market NAV per share never regains the
@@ -89,7 +96,7 @@ contract ParLiteTest is CharterFixture {
         assertLt(record.navEnd * ParLite.WAD / supply, navPerShareAtStart, "currency0 fell: NAV per share is down");
         assertGt(record.alpha, 0, "but the vault's fees beat what holding the basket lost");
         assertGt(record.feePaid, 0, "so the curator is paid");
-        assertGt(_shares(curator), 0, "in fee shares");
+        assertGt(_escrowed(curator), 0, "in escrowed fee shares");
         assertLe(record.feePaid * 10_000, uint256(record.alpha) * charter.epoch().pay.perfFeeBps, "on the excess only");
     }
 
@@ -139,7 +146,7 @@ contract ParLiteTest is CharterFixture {
         _endEpoch();
         EpochRecord memory own = charter.settleEpoch();
         assertGt(own.feePaid, 0, "beating the new basket pays the successor at once");
-        assertGt(_shares(successor), 0, "in fee shares");
+        assertGt(_escrowed(successor), 0, "in escrowed fee shares");
         assertEq(charter.trackRecord(curator).length, 1, "the predecessor's record stays");
         assertEq(charter.trackRecord(successor).length, 1, "and the successor has its own");
     }
@@ -222,7 +229,8 @@ contract ParLiteTest is CharterFixture {
 }
 
 /// @notice Par-lite pay rules at the library boundary, with literal numbers and no pool. The tenure's basket
-/// is 100/100 over 200 shares, struck at parity, so it was worth 1.0 a share; the fee is 10%.
+/// is 100/100 over 200 shares, struck at parity, so it was worth 1.0 a share; the fee is 10%. Every epoch
+/// settles with no escrow, so these pin the fee rule alone; the clawback has its own suites.
 contract ParLiteScoringTest is Test {
     uint256 internal constant SUPPLY = 200e18;
 
@@ -242,11 +250,12 @@ contract ParLiteScoringTest is Test {
         returns (Settlement memory)
     {
         EpochState memory epoch = EpochState({
+            index: 0,
             startedAt: 0,
             endsAt: 1 days,
             rebalances: 0,
             curator: address(0xC0),
-            pay: PayTerms({perfFeeBps: 1_000, aumCapBase: 0, aumCapStep: 0}),
+            pay: PayTerms({perfFeeBps: 1_000, aumCapBase: 0, aumCapStep: 0, vestEpochs: 7}),
             fees0: 0,
             fees1: 0
         });
@@ -255,7 +264,7 @@ contract ParLiteScoringTest is Test {
             relativeHighWaterMark: previous.relativeHighWaterMark,
             ratioAtOpen: previous.ratio
         });
-        return ParLite.settle(epoch, tenure, EpochClose({nav: nav, supply: supply, price: price}));
+        return ParLite.settle(epoch, tenure, new Tranche[](0), EpochClose({nav: nav, supply: supply, price: price}));
     }
 
     function _start() internal pure returns (Settlement memory s) {

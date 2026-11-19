@@ -16,15 +16,16 @@ import {
     Settlement,
     Tenure,
     TrackRecord,
-    TrackRecordLib
+    TrackRecordLib,
+    Tranche
 } from "../../src/libraries/ParLite.sol";
 import {Holdings} from "../../src/libraries/ShareMath.sol";
 import {Valuation} from "../../src/libraries/Valuation.sol";
 import {MockOracle} from "../../src/oracles/MockOracle.sol";
 
-/// @notice Par-lite pay rules, the tenure and the track record, with no pool. Unless a test says otherwise
-/// the tenure's basket is 100/100 over 200 shares and the fee is 10%. At parity that basket is worth 1 per
-/// share, so the ratio reads as NAV per share.
+/// @notice Par-lite pay rules, the tenure, the track record and the escrow, with no pool. Unless a test says
+/// otherwise the tenure's basket is 100/100 over 200 shares and the fee is 10%. At parity that basket is
+/// worth 1 per share, so the ratio reads as NAV per share.
 contract ParLiteUnitTest is Test {
     using TrackRecordLib for TrackRecord;
     using TrackRecordLib for Tenure;
@@ -39,8 +40,12 @@ contract ParLiteUnitTest is Test {
 
     TrackRecord internal record;
     Tenure internal tenure;
-    /// The supply in the record tests, which grows by each epoch's fee shares.
+    Tranche[] internal escrow;
+    /// The supply in the record tests, which moves by each epoch's fee shares and burns.
     uint256 internal supply;
+    /// The record tests' running epoch and the vesting term it opens with.
+    uint32 internal index;
+    uint8 internal vest;
 
     function setUp() public {
         feed = new MockOracle(uint160(1 << 96));
@@ -54,15 +59,25 @@ contract ParLiteUnitTest is Test {
     }
 
     function _epoch(uint16 perfFeeBps) internal pure returns (EpochState memory) {
+        return _epochAt(0, perfFeeBps, 7);
+    }
+
+    function _epochAt(uint32 i, uint16 perfFeeBps, uint8 vestEpochs) internal pure returns (EpochState memory) {
         return EpochState({
+            index: i,
             startedAt: 0,
             endsAt: 1 days,
             rebalances: 0,
             curator: address(0xC0),
-            pay: PayTerms({perfFeeBps: perfFeeBps, aumCapBase: 1_000e18, aumCapStep: 500e18}),
+            pay: PayTerms({perfFeeBps: perfFeeBps, aumCapBase: 1_000e18, aumCapStep: 500e18, vestEpochs: vestEpochs}),
             fees0: 0,
             fees1: 0
         });
+    }
+
+    /// No escrow: the settle tests pin the fee rule alone.
+    function _none() internal pure returns (Tranche[] memory) {
+        return new Tranche[](0);
     }
 
     function _basket() internal pure returns (HodlBasket memory) {
@@ -74,7 +89,10 @@ contract ParLiteUnitTest is Test {
     }
 
     function _settle(OraclePrice price, uint256 nav, uint256 mark) internal pure returns (Settlement memory) {
-        return ParLite.settle(_epoch(FEE_BPS), _tenure(mark), EpochClose({nav: nav, supply: SUPPLY, price: price}));
+        return
+            ParLite.settle(
+                _epoch(FEE_BPS), _tenure(mark), _none(), EpochClose({nav: nav, supply: SUPPLY, price: price})
+            );
     }
 
     // ---------------------------------------------------------------- settle
@@ -129,22 +147,27 @@ contract ParLiteUnitTest is Test {
         epoch.fees0 = 3e18;
         epoch.fees1 = 5e18;
         Settlement memory s =
-            ParLite.settle(epoch, _tenure(WAD), EpochClose({nav: 500e18, supply: SUPPLY, price: fourToOne}));
+            ParLite.settle(epoch, _tenure(WAD), _none(), EpochClose({nav: 500e18, supply: SUPPLY, price: fourToOne}));
         assertEq(s.record.fees, 17e18, "3 * 4 + 5");
         assertEq(s.record.navEnd, 500e18);
     }
 
     function test_settle_paysAtTheEpochsOwnRate() public view {
         EpochClose memory close = EpochClose({nav: 220e18, supply: SUPPLY, price: parity});
-        assertEq(ParLite.settle(_epoch(1_000), _tenure(WAD), close).record.feePaid, 2e18, "10% of the gain");
-        assertEq(ParLite.settle(_epoch(5_000), _tenure(WAD), close).record.feePaid, 10e18, "50% of the same gain");
-        assertEq(ParLite.settle(_epoch(0), _tenure(WAD), close).record.feePaid, 0, "a zero rate pays nothing");
-        assertEq(ParLite.settle(_epoch(0), _tenure(WAD), close).relativeHighWaterMark, WAD, "and leaves the mark");
+        assertEq(ParLite.settle(_epoch(1_000), _tenure(WAD), _none(), close).record.feePaid, 2e18, "10% of the gain");
+        assertEq(
+            ParLite.settle(_epoch(5_000), _tenure(WAD), _none(), close).record.feePaid, 10e18, "50% of the same gain"
+        );
+        assertEq(ParLite.settle(_epoch(0), _tenure(WAD), _none(), close).record.feePaid, 0, "a zero rate pays nothing");
+        assertEq(
+            ParLite.settle(_epoch(0), _tenure(WAD), _none(), close).relativeHighWaterMark, WAD, "and leaves the mark"
+        );
     }
 
     function test_settle_hodlScalesToTheClosingSupply() public view {
-        Settlement memory s =
-            ParLite.settle(_epoch(FEE_BPS), _tenure(WAD), EpochClose({nav: 400e18, supply: 2 * SUPPLY, price: parity}));
+        Settlement memory s = ParLite.settle(
+            _epoch(FEE_BPS), _tenure(WAD), _none(), EpochClose({nav: 400e18, supply: 2 * SUPPLY, price: parity})
+        );
         assertEq(s.record.hodlEnd, 400e18, "in-kind deposits doubled supply, so the benchmark doubles");
         assertEq(s.record.alpha, 0);
         assertEq(s.record.ratioChange, 0, "and the ratio is unchanged");
@@ -152,7 +175,7 @@ contract ParLiteUnitTest is Test {
 
     function test_settle_fullFeeOverAZeroMarkMintsNothing() public view {
         Settlement memory s =
-            ParLite.settle(_epoch(10_000), _tenure(0), EpochClose({nav: 1e18, supply: SUPPLY, price: parity}));
+            ParLite.settle(_epoch(10_000), _tenure(0), _none(), EpochClose({nav: 1e18, supply: SUPPLY, price: parity}));
         assertEq(s.feeShares, 0, "no finite share count is worth the whole vault");
         assertEq(s.record.feePaid, 0, "so nothing is paid");
         assertEq(s.relativeHighWaterMark, 0, "and the mark stays");
@@ -161,7 +184,8 @@ contract ParLiteUnitTest is Test {
     function test_settle_worthlessBasketPaysNothing() public view {
         Tenure memory t = _tenure(WAD);
         t.basket = HodlBasket({amount0: 0, amount1: 0, shares: SUPPLY});
-        Settlement memory s = ParLite.settle(_epoch(FEE_BPS), t, EpochClose({nav: 1e18, supply: SUPPLY, price: parity}));
+        Settlement memory s =
+            ParLite.settle(_epoch(FEE_BPS), t, _none(), EpochClose({nav: 1e18, supply: SUPPLY, price: parity}));
         assertEq(s.ratio, 0, "no ratio over a basket worth nothing");
         assertEq(s.record.feePaid, 0, "so nothing is paid");
     }
@@ -191,8 +215,9 @@ contract ParLiteUnitTest is Test {
         uint256 hodlEnd = FullMath.mulDivRoundingUp(Valuation.quote(100e18, 100e18, price), closeSupply, SUPPLY);
         nav = bound(nav, 0, FullMath.mulDiv(mark, hodlEnd, WAD));
 
-        Settlement memory s =
-            ParLite.settle(_epoch(10_000), _tenure(mark), EpochClose({nav: nav, supply: closeSupply, price: price}));
+        Settlement memory s = ParLite.settle(
+            _epoch(10_000), _tenure(mark), _none(), EpochClose({nav: nav, supply: closeSupply, price: price})
+        );
 
         assertLe(s.ratio, mark, "NAV at most the mark times HODL is a ratio at most the mark");
         assertEq(s.record.feePaid, 0, "so nothing is paid, even at a 100% rate");
@@ -249,10 +274,10 @@ contract ParLiteUnitTest is Test {
         });
 
         (uint256 amount0, uint256 amount1) = Valuation.amountsAt(h, price);
-        tenure.begin(HodlBasket({amount0: amount0, amount1: amount1, shares: shares}));
+        tenure.begin(escrow, HodlBasket({amount0: amount0, amount1: amount1, shares: shares}));
 
         Settlement memory s = ParLite.settle(
-            _epoch(FEE_BPS), tenure, EpochClose({nav: Valuation.nav(h, price), supply: shares, price: price})
+            _epoch(FEE_BPS), tenure, escrow, EpochClose({nav: Valuation.nav(h, price), supply: shares, price: price})
         );
 
         assertEq(s.record.alpha, 0, "an untouched basket neither beats nor trails itself");
@@ -268,23 +293,47 @@ contract ParLiteUnitTest is Test {
         );
     }
 
-    // ---------------------------------------------------------------- the tenure and the record
-
-    /// @dev Settles one epoch of the record tests' tenure at `price`, with NAV set so the ratio is exactly
-    /// `r`, then appends it and adds its fee shares to the supply.
-    function _close(OraclePrice price, uint256 r) internal returns (Settlement memory s) {
-        HodlBasket memory b = tenure.basket;
-        uint256 hodlEnd = FullMath.mulDivRoundingUp(Valuation.quote(b.amount0, b.amount1, price), supply, b.shares);
-        uint256 nav = FullMath.mulDivRoundingUp(r, hodlEnd, WAD);
-        s = ParLite.settle(_epoch(FEE_BPS), tenure, EpochClose({nav: nav, supply: supply, price: price}));
-        assertEq(s.record.navEnd * WAD / s.record.hodlEnd, r, "the helper hit the ratio it was asked for");
-        record.append(tenure, s);
-        supply += s.feeShares;
-    }
+    // ---------------------------------------------------------------- the tenure, the record and the escrow
 
     function _beginTenure() internal {
         supply = SUPPLY;
-        tenure.begin(_basket());
+        vest = 7;
+        tenure.begin(escrow, _basket());
+    }
+
+    /// @dev Settles the record tests' running epoch at `price` with NAV set so the ratio on today's supply,
+    /// escrow included, is exactly `r`.
+    function _close(OraclePrice price, uint256 r) internal returns (Settlement memory s) {
+        s = _closeAt(price, FullMath.mulDivRoundingUp(r, _hodl(price, supply), WAD));
+        assertEq(s.record.navEnd * WAD / s.record.hodlEnd, r, "the helper hit the ratio it was asked for");
+    }
+
+    /// @dev Settles with NAV at `gross` times the basket for the LPs' own 200 shares: the ratio the vault
+    /// would show had no fee ever been minted. No LP joins or leaves in these tests, so the vault gives a
+    /// gain back exactly when `gross` falls.
+    function _closeGross(OraclePrice price, uint256 gross) internal returns (Settlement memory) {
+        return _closeAt(price, FullMath.mulDivRoundingUp(gross, _hodl(price, SUPPLY), WAD));
+    }
+
+    /// @dev Settles, appends, applies the mint or burn to the supply and moves to the next epoch.
+    function _closeAt(OraclePrice price, uint256 nav) internal returns (Settlement memory s) {
+        s = ParLite.settle(
+            _epochAt(index, FEE_BPS, vest), tenure, escrow, EpochClose({nav: nav, supply: supply, price: price})
+        );
+        record.append(tenure, escrow, s);
+        supply = supply + s.feeShares - s.burned;
+        index++;
+    }
+
+    function _hodl(OraclePrice price, uint256 shares) internal view returns (uint256) {
+        HodlBasket memory b = tenure.basket;
+        return FullMath.mulDivRoundingUp(Valuation.quote(b.amount0, b.amount1, price), shares, b.shares);
+    }
+
+    function _escrowed() internal view returns (uint256 total) {
+        for (uint256 i; i < escrow.length; i++) {
+            total += escrow[i].shares;
+        }
     }
 
     function test_tenure_beginsAtParity() public {
@@ -297,12 +346,12 @@ contract ParLiteUnitTest is Test {
     function test_tenure_curatorChangeResetsBasketAndMark() public {
         _beginTenure();
         _close(parity, 1.1e18);
-        _close(parity, 0.8e18);
         assertGt(tenure.relativeHighWaterMark, WAD, "the outgoing curator was paid and raised the mark");
-        assertEq(tenure.ratioAtOpen, 0.8e18, "then fell 20% behind the basket");
+        _close(parity, 0.8e18);
+        assertLt(tenure.ratioAtOpen, WAD, "then fell behind the basket");
 
         HodlBasket memory today = HodlBasket({amount0: 3e18, amount1: 7e18, shares: supply});
-        tenure.begin(today);
+        tenure.begin(escrow, today);
 
         assertEq(abi.encode(tenure.basket), abi.encode(today), "the new tenure benchmarks today's holdings");
         assertEq(tenure.relativeHighWaterMark, WAD, "from parity: no inherited mark");
@@ -310,7 +359,9 @@ contract ParLiteUnitTest is Test {
         assertEq(record.epochs.length, 2, "the outgoing curator's record stays");
     }
 
-    function test_record_markAdvancesOnlyOnAPaidEpoch() public {
+    /// @dev The mark rises on a paid epoch and falls only on a clawback, to the ratio the burn left. Any
+    /// other epoch leaves it where it was.
+    function test_record_markMovesOnAPaidEpochAndOnAClawbackOnly() public {
         _beginTenure();
 
         Settlement memory first = _close(parity, 1.1e18);
@@ -318,19 +369,24 @@ contract ParLiteUnitTest is Test {
         assertEq(tenure.relativeHighWaterMark, 1.09e18, "a paid epoch moves the mark to the post-fee ratio");
         assertEq(tenure.ratioAtOpen, 1.09e18, "where the next epoch opens");
 
-        Settlement memory second = _close(parity, 1.06e18);
-        assertGt(second.record.alpha, 0, "1.06 still beats HODL");
-        assertEq(second.record.feePaid, 0, "but is below the 1.09 mark: no fee");
+        Settlement memory flat = _close(parity, 1.09e18);
+        assertEq(flat.record.feePaid + flat.burned, 0, "sitting at the mark neither pays nor claws back");
         assertEq(tenure.relativeHighWaterMark, 1.09e18, "and the mark stays");
 
-        _close(parity, 0.75e18);
-        assertEq(tenure.relativeHighWaterMark, 1.09e18, "a losing epoch does not lower it");
+        Settlement memory dip = _close(parity, 1.06e18);
+        assertGt(dip.record.alpha, 0, "1.06 still beats HODL");
+        assertEq(dip.record.feePaid, 0, "but is below the mark: no fee");
+        assertGt(dip.burned, 0, "and gives back part of the gain the fee paid for, which burns that part");
+        assertGt(dip.ratio, 1.06e18, "the burn lifts the LPs' ratio");
+        assertEq(tenure.relativeHighWaterMark, dip.ratio, "and the mark falls to where the burn left it");
 
-        uint256 supplyBefore = supply;
-        Settlement memory fourth = _close(parity, 1.15e18);
-        assertEq(fourth.record.feePaid, 0.006e18 * supplyBefore / WAD, "the next paid epoch pays only on 1.15 - 1.09");
-        assertEq(tenure.relativeHighWaterMark, 1.144e18, "and moves the mark again");
-        assertEq(record.epochs.length, 4, "every epoch is on the record");
+        Settlement memory same = _close(parity, dip.ratio);
+        assertEq(same.record.feePaid + same.burned, 0, "an unchanged vault then neither pays nor burns");
+
+        _close(parity, 0.75e18);
+        assertEq(escrow.length, 0, "a loss below the whole span burns the rest");
+        assertGe(tenure.relativeHighWaterMark, WAD, "and the mark never falls below parity");
+        assertEq(record.epochs.length, 5, "every epoch is on the record");
     }
 
     /// @dev Fault 2 of the per-epoch scheme: re-basing the basket each epoch forgave a loss the moment the
@@ -370,34 +426,241 @@ contract ParLiteUnitTest is Test {
         assertEq(losing.alpha, -20e18);
     }
 
-    /// @dev Any sequence of epochs at any prices: a fee is paid only on a ratio above the mark the epoch
-    /// closed against, never at or below it, and the mark never falls below parity or below itself.
-    function testFuzz_record_noFeeEverAtOrBelowTheMark(uint16[8] memory moves, int24[8] memory ticks, uint16 feeBps)
-        public
-    {
-        feeBps = uint16(bound(feeBps, 0, 10_000));
+    // ---------------------------------------------------------------- clawback
+
+    function test_clawback_feeOnAGainFullyGivenBackIsFullyBurned() public {
         _beginTenure();
-        for (uint256 k; k < moves.length; k++) {
-            OraclePrice price = _priceAt(TickMath.getSqrtPriceAtTick(int24(bound(ticks[k], -50_000, 50_000))));
-            uint256 r = bound(moves[k], 5_000, 20_000) * 1e14;
-            HodlBasket memory b = tenure.basket;
-            uint256 hodlEnd = FullMath.mulDivRoundingUp(Valuation.quote(b.amount0, b.amount1, price), supply, b.shares);
-            uint256 nav = FullMath.mulDivRoundingUp(r, hodlEnd, WAD);
-            uint256 markBefore = tenure.relativeHighWaterMark;
+        Settlement memory peak = _closeGross(parity, 1.1e18);
+        assertEq(peak.record.feePaid, 2e18, "10% of a 0.10 gain on 200 shares");
+        assertEq(escrow.length, 1, "held in escrow");
+        assertEq(escrow[0].shares, peak.feeShares);
+        assertEq(peak.released.length, 0, "not paid out");
 
-            Settlement memory s =
-                ParLite.settle(_epoch(feeBps), tenure, EpochClose({nav: nav, supply: supply, price: price}));
-            record.append(tenure, s);
-            supply += s.feeShares;
+        Settlement memory back = _closeGross(parity, WAD);
+        assertEq(back.burned, peak.feeShares, "the vault is back where it started: the whole fee is burned");
+        assertEq(escrow.length, 0);
+        assertEq(back.released.length, 0, "and nothing reaches the curator");
+        assertEq(supply, SUPPLY, "the burned shares leave the supply");
+        assertEq(back.ratio, WAD, "so the LPs end exactly at HODL, as if no fee had been charged");
+        assertGe(tenure.relativeHighWaterMark, WAD);
+        assertApproxEqAbs(tenure.relativeHighWaterMark, WAD, 2, "and the mark is back at parity");
+    }
 
-            if (r <= markBefore) {
-                assertEq(s.record.feePaid, 0, "no fee at or below the mark");
-                assertEq(s.feeShares, 0, "no fee shares");
-                assertEq(tenure.relativeHighWaterMark, markBefore, "and the mark stays");
-            }
-            if (s.record.feePaid > 0) assertGt(r, markBefore, "a fee only on a new high");
-            assertGe(tenure.relativeHighWaterMark, markBefore, "the mark never falls");
-            assertGe(tenure.relativeHighWaterMark, WAD, "nor below parity");
+    function test_clawback_partOfAGainGivenBackBurnsThatPart() public {
+        _beginTenure();
+        Settlement memory peak = _closeGross(parity, 1.1e18);
+        Tranche memory paid = escrow[0];
+
+        Settlement memory dip = _closeGross(parity, 1.05e18);
+        uint256 r = dip.record.navEnd * WAD / dip.record.hodlEnd;
+        assertEq(
+            dip.burned,
+            FullMath.mulDivRoundingUp(paid.shares, paid.m1 - r, paid.m1 - paid.m0),
+            "(m1 - r) / (m1 - m0) of the tranche is burned"
+        );
+        // Levels carry 18 decimals, so the fraction is exact to about 1e-16, rounded against the curator.
+        assertApproxEqRel(dip.burned, peak.feeShares / 2, 1e3, "half the gain given back is half the fee");
+        assertGe(dip.burned, peak.feeShares / 2);
+        assertEq(escrow[0].shares, peak.feeShares - dip.burned, "the rest stays in escrow");
+        assertEq(tenure.relativeHighWaterMark, dip.ratio, "the mark falls to the ratio the burn left");
+        assertEq(escrow[0].m1, dip.ratio, "and the tranche now pays only up to there");
+
+        Settlement memory same = _closeGross(parity, 1.05e18);
+        assertEq(same.burned, 0, "an unchanged vault burns nothing more");
+        assertEq(same.feeShares, 0, "and pays nothing for the lift the burn gave the LPs");
+
+        Settlement memory deeper = _closeGross(parity, 1.02e18);
+        assertApproxEqRel(
+            dip.burned + deeper.burned, peak.feeShares * 8 / 10, 1e3, "a deeper fall burns only the difference"
+        );
+    }
+
+    function test_clawback_heldThroughItsTermIsReleasedWhole() public {
+        _beginTenure();
+        vest = 3;
+        Settlement memory peak = _closeGross(parity, 1.1e18);
+        assertEq(escrow[0].epoch, 0, "the tranche records the epoch that paid it");
+        assertEq(escrow[0].vestsAt, 3, "and vests at the settlement three epochs later");
+
+        for (uint256 k = 1; k < 3; k++) {
+            Settlement memory held = _closeGross(parity, 1.1e18);
+            assertEq(held.released.length, 0, "not before its term");
+            assertEq(held.burned, 0, "and an unchanged vault claws nothing back");
         }
+        Settlement memory vested = _closeGross(parity, 1.1e18);
+        assertEq(vested.released.length, 1, "released at the settlement of epoch 3");
+        assertEq(vested.released[0].shares, peak.feeShares, "whole");
+        assertEq(vested.released[0].curator, address(0xC0), "to the curator who earned it");
+        assertEq(escrow.length, 0);
+        assertEq(supply, SUPPLY + peak.feeShares, "a release mints and burns nothing");
+
+        uint256 mark = tenure.relativeHighWaterMark;
+        Settlement memory fall = _closeGross(parity, WAD);
+        assertEq(fall.burned, 0, "a released fee is out of the clawback's reach");
+        assertEq(tenure.relativeHighWaterMark, mark, "and the mark stays at the top of the gain it paid for");
+    }
+
+    function test_clawback_theSettlementThatReleasesATrancheClawsBackFirst() public {
+        _beginTenure();
+        vest = 1;
+        Settlement memory peak = _closeGross(parity, 1.1e18);
+        Settlement memory dip = _closeGross(parity, 1.05e18);
+        assertGt(dip.burned, 0, "the fall at the vesting settlement is clawed back");
+        assertEq(dip.released.length, 1, "before the rest is released");
+        assertEq(dip.released[0].shares + dip.burned, peak.feeShares);
+    }
+
+    function test_clawback_aTrancheNeverVestsBeforeAnOlderOne() public {
+        _beginTenure();
+        vest = 5;
+        _closeGross(parity, 1.1e18);
+        vest = 1;
+        _closeGross(parity, 1.2e18);
+        assertEq(escrow.length, 2);
+        assertEq(escrow[0].vestsAt, 5);
+        assertEq(escrow[1].vestsAt, 5, "a shorter term set later waits for the older tranche");
+        assertEq(escrow[1].m0, escrow[0].m1, "and the two spans meet at the mark between them");
+    }
+
+    /// @dev Never paid twice: a gain half given back and then regained leaves the curator holding what one
+    /// fee on it was.
+    function test_clawback_aGainGivenBackAndRegainedIsPaidOnce() public {
+        _beginTenure();
+        Settlement memory peak = _closeGross(parity, 1.1e18);
+        _closeGross(parity, 1.05e18);
+        Settlement memory regain = _closeGross(parity, 1.1e18);
+
+        assertGt(regain.feeShares, 0, "the regained half is paid");
+        assertLt(regain.feeShares, peak.feeShares, "and only that half");
+        assertLe(_escrowed(), peak.feeShares, "the curator holds one fee on the gain, not more");
+        assertApproxEqRel(_escrowed(), peak.feeShares, 1e3, "and, to rounding against them, not less");
+        assertApproxEqAbs(tenure.relativeHighWaterMark, peak.relativeHighWaterMark, 4, "and the mark is back");
+    }
+
+    /// @dev Not re-earned: a gain whose fee was clawed back in full is paid in full when the vault makes it
+    /// again, with nothing to climb back first.
+    function test_clawback_aGainWhoseFeeWasFullyClawedBackIsPaidAgainInFull() public {
+        _beginTenure();
+        Settlement memory peak = _closeGross(parity, 1.1e18);
+        _closeGross(parity, WAD);
+        Settlement memory regain = _closeGross(parity, 1.1e18);
+
+        assertApproxEqAbs(regain.record.feePaid, peak.record.feePaid, 1e3, "the whole gain is paid again");
+        assertApproxEqAbs(regain.feeShares, peak.feeShares, 1e3);
+        assertEq(escrow.length, 1, "one fee held for one gain");
+    }
+
+    function test_clawback_aLossBelowParityStaysToBeReEarned() public {
+        _beginTenure();
+        _closeGross(parity, 1.1e18);
+        Settlement memory loss = _closeGross(parity, 0.9e18);
+        assertEq(escrow.length, 0, "the fee is burned");
+        assertLt(loss.ratio, WAD, "and the vault is still behind HODL after the burn");
+        assertGe(tenure.relativeHighWaterMark, WAD, "the mark stops at parity");
+
+        Settlement memory up = _closeGross(parity, 0.95e18);
+        assertGt(up.record.ratioChange, 0);
+        assertEq(up.feeShares, 0, "a recovery that is still behind HODL pays nothing");
+    }
+
+    function test_handOver_carriesTheEscrowIntoTheNewTenure() public {
+        _beginTenure();
+        Settlement memory peak = _closeGross(parity, 1.1e18);
+        Tranche memory before = escrow[0];
+
+        tenure.begin(escrow, HodlBasket({amount0: 3e18, amount1: 7e18, shares: supply}));
+
+        assertEq(escrow.length, 1, "a curator change keeps the escrow");
+        assertEq(escrow[0].shares, before.shares, "and neither burns nor releases any of it");
+        assertEq(escrow[0].vestsAt, before.vestsAt, "nor moves its term");
+        assertEq(escrow[0].curator, before.curator, "it is still the outgoing curator's");
+        assertEq(escrow[0].m1, WAD, "the hand-over is parity on the new tenure's scale");
+        assertEq(escrow[0].m0, FullMath.mulDivRoundingUp(before.m0, WAD, peak.ratio), "and the span keeps its shape");
+    }
+
+    /// @dev Any path of ratios, prices, vesting terms and LPs joining or leaving in kind. Each fee is paid on
+    /// a span of gross gain: the ratio the vault would show had no fee been minted, which mints and burns
+    /// of fee shares leave alone. A new fee's span never starts below a span the curator still holds or
+    /// was released pay for. After a clawback that stopped inside a tranche, the mark is the ratio the burn
+    /// left (or parity), so nothing given back has to be re-earned. Shares are conserved throughout.
+    function testFuzz_clawback_noGainIsPaidTwice(
+        uint16[12] memory moves,
+        int16[12] memory joins,
+        int24[12] memory ticks,
+        uint8[12] memory terms,
+        uint16 feeBps
+    ) public {
+        feeBps = uint16(bound(feeBps, 1, 10_000));
+        _beginTenure();
+        Path memory path = Path({scale: 1e27, releasedTop: 0, minted: 0, burned: 0, released: 0});
+        for (uint256 k; k < moves.length; k++) {
+            vest = uint8(bound(terms[k], 1, ParLite.MAX_VEST_EPOCHS));
+            OraclePrice price = _priceAt(TickMath.getSqrtPriceAtTick(int24(bound(ticks[k], -50_000, 50_000))));
+            // An LP joins or leaves in kind: the supply moves, the ratio does not, escrow is untouched.
+            supply = _max(supply * uint256(bound(int256(joins[k]), 50, 200)) / 100, _escrowed() + 1e18);
+            _step(path, price, bound(moves[k], 5_000, 20_000) * 1e14, feeBps);
+        }
+    }
+
+    /// The fuzz's model: gross ratio is the ratio over `scale` (1e27), and `scale` moves only on a mint or
+    /// burn of fee shares, by the supply before over the supply after.
+    struct Path {
+        uint256 scale;
+        /// The highest gross level any released fee paid up to.
+        uint256 releasedTop;
+        uint256 minted;
+        uint256 burned;
+        uint256 released;
+    }
+
+    function _step(Path memory path, OraclePrice price, uint256 r, uint16 feeBps) internal {
+        uint256 markBefore = tenure.relativeHighWaterMark;
+        uint256 floorBefore = escrow.length > 0 ? escrow[0].m0 : type(uint256).max;
+        uint256 heldTop = path.releasedTop;
+        for (uint256 i; i < escrow.length; i++) {
+            heldTop = _max(heldTop, FullMath.mulDiv(escrow[i].m1, 1e27, path.scale));
+        }
+        uint256 supplyBefore = supply;
+
+        uint256 nav = FullMath.mulDivRoundingUp(r, _hodl(price, supply), WAD);
+        Settlement memory s = ParLite.settle(
+            _epochAt(index, feeBps, vest), tenure, escrow, EpochClose({nav: nav, supply: supply, price: price})
+        );
+        record.append(tenure, escrow, s);
+        supply = supply + s.feeShares - s.burned;
+        index++;
+        if (supply != supplyBefore) path.scale = FullMath.mulDiv(path.scale, supplyBefore, supply);
+
+        if (s.feeShares > 0) {
+            assertGt(r, markBefore, "a fee only on a new high");
+            assertEq(s.burned, 0, "never a burn and a mint at once");
+            uint256 from = FullMath.mulDiv(escrow[escrow.length - 1].m0, 1e27, path.scale);
+            assertGe(from + from / 1e12, heldTop, "a new fee starts above every gain still paid for");
+            path.minted += s.feeShares;
+        }
+        if (s.burned > 0) {
+            assertLt(r, markBefore, "a clawback only below the mark");
+            path.burned += s.burned;
+            if (r >= floorBefore) {
+                assertEq(tenure.relativeHighWaterMark, _max(s.ratio, WAD), "nothing given back to re-earn");
+            }
+        }
+        for (uint256 i; i < s.released.length; i++) {
+            path.releasedTop = _max(path.releasedTop, FullMath.mulDiv(s.released[i].m1, 1e27, path.scale));
+            path.released += s.released[i].shares;
+        }
+
+        assertGe(tenure.relativeHighWaterMark, WAD, "the mark never falls below parity");
+        assertLe(escrow.length, ParLite.MAX_VEST_EPOCHS, "the escrow stays bounded");
+        for (uint256 i; i < escrow.length; i++) {
+            assertLe(escrow[i].m1, tenure.relativeHighWaterMark, "no tranche pays above the mark");
+            assertGe(escrow[i].vestsAt, index, "a tranche past its term is released");
+            if (i > 0) assertGe(escrow[i].vestsAt, escrow[i - 1].vestsAt, "tranches vest in order");
+        }
+        assertEq(path.minted, path.burned + path.released + _escrowed(), "every fee share is held, burned or released");
+    }
+
+    function _max(uint256 a, uint256 b) internal pure returns (uint256) {
+        return a > b ? a : b;
     }
 }

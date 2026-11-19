@@ -2,7 +2,9 @@
 
 Curated liquidity on Uniswap v4 that pays the curator only for beating HODL.
 
-Charter is a hook that opens its own pool and is its only LP. LPs deposit into the hook and hold ERC-6909 shares. A curator moves the hook's liquidity inside an on-chain mandate. The curator is paid a performance fee only on new highs of NAV relative to simply holding the basket the vault had when their tenure began, and builds a per-epoch track record on-chain. LPs can always withdraw, with no fee.
+Charter is a hook that opens its own pool and is its only LP. LPs deposit into the hook and hold ERC-6909 shares. A curator moves the hook's liquidity inside an on-chain mandate. The curator is paid a performance fee only on new highs of NAV relative to simply holding the basket the vault had when their tenure began. Each fee is held in escrow for a few epochs, and the part of it whose gain the vault gives back in that time is burned. The curator builds a per-epoch track record on-chain. LPs can always withdraw, with no fee.
+
+On a replayed week of real Unichain ETH/USDC swaps, every Charter fee was paid at a day-1 or day-2 peak and burned by day 4, when every vault had fallen behind HODL; see [replay/BACKTEST.md](replay/BACKTEST.md).
 
 **Status: contracts filled in.** Every entry point is implemented and tested; the replay and the threat model are next. Read [DESIGN.md](DESIGN.md) first.
 
@@ -13,7 +15,7 @@ forge build
 forge test
 ```
 
-Every suite passes. Charter links two libraries, `MandateLib` and `RebalanceLib`; forge deploys and links them in tests and scripts.
+Every suite passes. Charter links two libraries, `MandateLib` and `RebalanceLib`; forge deploys and links them in tests and scripts. `forge build --sizes` puts Charter at 23,487 bytes, 1,089 under the EIP-170 limit.
 
 ## Scripts
 

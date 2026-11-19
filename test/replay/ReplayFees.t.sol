@@ -15,18 +15,21 @@ import {
     Settlement,
     Tenure,
     TrackRecord,
-    TrackRecordLib
+    TrackRecordLib,
+    Tranche
 } from "../../src/libraries/ParLite.sol";
 import {Holdings, ShareMath} from "../../src/libraries/ShareMath.sol";
 import {Valuation} from "../../src/libraries/Valuation.sol";
 import {MockOracle} from "../../src/oracles/MockOracle.sol";
 
 /// @notice Feeds the epochs `replay/backtest.py` modelled on a real Unichain week through Charter's own
-/// `ParLite.settle` and `TrackRecordLib`, next to two fee schemes Charter is pitched against and the
-/// per-epoch settlement Charter used before its relative high-water mark, and writes the four fee series
-/// to `replay/out/fees.json`. Run `python3 -I replay/backtest.py` first.
+/// `ParLite.settle` and `TrackRecordLib`, with its escrow and clawback and without them, next to two fee
+/// schemes Charter is pitched against and the per-epoch settlement Charter used before its relative
+/// high-water mark, and writes the five fee series to `replay/out/fees.json`. Run
+/// `python3 -I replay/backtest.py` first.
 /// @dev Every scheme pays by minting shares worth its fee at the closing price, so the vault's assets (and
-/// NAV) are the same under all four and only who owns them differs.
+/// NAV) are the same under all five and only who owns them differs. A clawback burns shares, which leaves
+/// NAV alone too.
 contract ReplayFeesTest is Test {
     using TrackRecordLib for TrackRecord;
     using TrackRecordLib for Tenure;
@@ -38,6 +41,10 @@ contract ReplayFeesTest is Test {
     uint16 internal constant PERF_FEE_BPS = 2000;
     /// Charm-style cut of gross fee income.
     uint256 internal constant GROSS_FEE_BPS = 500;
+    /// What `CharterFixture` and the deploy script set: a week of daily epochs, the whole replay.
+    uint8 internal constant VEST_EPOCHS = 7;
+    /// Escrow keys for the vesting-term sensitivity runs sit above the headline's, one block per strategy.
+    uint256 internal constant SENSITIVITY_KEY = 1_000;
 
     struct Epoch {
         OraclePrice open;
@@ -54,9 +61,23 @@ contract ReplayFeesTest is Test {
         uint256 supply;
         uint256 mark;
         uint256[] paid;
+        /// What the curator holds at each close: every fee paid so far, less the part clawed back.
         uint256[] cumulative;
         uint256[] supplyAfter;
         int256[] lpNetMinusHodl;
+    }
+
+    /// Where Charter's escrow stands at each close.
+    struct Escrow {
+        /// Fee value the clawback took back at this close: each burned share at its tranche's fee per share.
+        uint256[] clawedBack;
+        uint256[] burnedShares;
+        /// Fee value released to the curator at this close.
+        uint256[] released;
+        /// Fee value still held in escrow after this close.
+        uint256[] held;
+        /// Charter's relative mark after this close.
+        uint256[] mark;
     }
 
     /// One strategy's replay: the vault's numbers, which are the same under every scheme, and the four
@@ -72,7 +93,11 @@ contract ReplayFeesTest is Test {
         /// NAV minus the basket the epoch opened with, the old scheme's benchmark.
         int256[] perEpochAlpha;
         uint256[] grossFees;
+        /// Charter net of clawback.
         Scheme charter;
+        /// Charter's relative mark with nothing escrowed: every fee is the curator's at once.
+        Scheme charterGross;
+        Escrow escrow;
         Scheme perEpoch;
         Scheme gross;
         Scheme hwm;
@@ -95,9 +120,16 @@ contract ReplayFeesTest is Test {
     }
 
     MockOracle internal feed;
+    /// Keyed by strategy for the headline run (with escrow), by `strategies + strategy` for the run with
+    /// nothing escrowed, and from `SENSITIVITY_KEY` up for the vesting-term runs.
     mapping(uint256 => TrackRecord) internal records;
     /// One curator runs each strategy all week: one tenure, struck on the opening basket.
     mapping(uint256 => Tenure) internal tenures;
+    mapping(uint256 => Tranche[]) internal escrows;
+    /// Per key and epoch: shares the epoch's fee minted, its value, and the shares released from it.
+    mapping(uint256 => mapping(uint256 => uint256)) internal minted;
+    mapping(uint256 => mapping(uint256 => uint256)) internal feeOf;
+    mapping(uint256 => mapping(uint256 => uint256)) internal releasedOf;
     string internal json;
     uint256 internal open0;
     uint256 internal open1;
@@ -123,6 +155,7 @@ contract ReplayFeesTest is Test {
             names[i] = vm.parseJsonString(json, string.concat(_strategy(i), ".name"));
             body = vm.serializeString(root, names[i], _replay(i, names[i]));
         }
+        vm.serializeUint(root, "vestEpochs", VEST_EPOCHS);
         body = vm.serializeString(root, "order", names);
         vm.writeFile(OUT, string.concat(body, "\n"));
     }
@@ -139,6 +172,14 @@ contract ReplayFeesTest is Test {
         r.perEpochAlpha = new int256[](epochs);
         r.grossFees = new uint256[](epochs);
         r.charter = _scheme(epochs);
+        r.charterGross = _scheme(epochs);
+        r.escrow = Escrow({
+            clawedBack: new uint256[](epochs),
+            burnedShares: new uint256[](epochs),
+            released: new uint256[](epochs),
+            held: new uint256[](epochs),
+            mark: new uint256[](epochs)
+        });
         r.perEpoch = _scheme(epochs);
         r.gross = _scheme(epochs);
         r.hwm = _scheme(epochs);
@@ -151,7 +192,9 @@ contract ReplayFeesTest is Test {
     function _step(uint256 i, uint256 k, Run memory r) internal {
         Epoch memory e = _epoch(i, k);
         if (k == 0) {
-            tenures[i].begin(HodlBasket({amount0: open0, amount1: open1, shares: seed}));
+            HodlBasket memory week = HodlBasket({amount0: open0, amount1: open1, shares: seed});
+            tenures[i].begin(escrows[i], week);
+            tenures[_grossKey(i)].begin(escrows[_grossKey(i)], week);
             uint256 openNavPerShare = FullMath.mulDiv(Valuation.quote(open0, open1, e.open), WAD, seed);
             r.hwm.mark = openNavPerShare;
             r.perEpoch.mark = openNavPerShare;
@@ -170,10 +213,12 @@ contract ReplayFeesTest is Test {
         r.grossFees[k] = feesValue;
 
         _settleCharter(i, k, e, nav, r);
+        _settleCharterGross(i, k, e, nav, r);
         _payPerEpoch(r.perEpoch, k, epochBasket, nav);
         _pay(r.gross, k, feesValue * GROSS_FEE_BPS / 10_000, nav);
         _payHwm(r.hwm, k, nav);
         _lpNet(r.charter, k, nav, r.hodlWeek[k]);
+        _lpNet(r.charterGross, k, nav, r.hodlWeek[k]);
         _lpNet(r.perEpoch, k, nav, r.hodlWeek[k]);
         _lpNet(r.gross, k, nav, r.hodlWeek[k]);
         _lpNet(r.hwm, k, nav, r.hodlWeek[k]);
@@ -210,6 +255,10 @@ contract ReplayFeesTest is Test {
         vm.serializeInt(key, "perEpochAlpha", r.perEpochAlpha);
         vm.serializeUint(key, "grossFeeIncome", r.grossFees);
         vm.serializeUint(key, "charterRelativeHighWaterMark", tenures[i].relativeHighWaterMark);
+        vm.serializeUint(key, "charterGrossRelativeHighWaterMark", tenures[_grossKey(i)].relativeHighWaterMark);
+        vm.serializeString(key, "escrow", _serialize(string.concat(key, "-escrow"), r.escrow));
+        vm.serializeString(key, "charterNetByVestEpochs", _sensitivity(i));
+        vm.serializeString(key, "charterGross", _serialize(string.concat(key, "-charterGross"), r.charterGross));
         vm.serializeUint(key, "charterNonNegativeEpochs", records[i].nonNegativeEpochs);
         vm.serializeString(key, "counts", _serialize(string.concat(key, "-counts"), r.counts));
         vm.serializeString(key, "charter", _serialize(string.concat(key, "-charter"), r.charter));
@@ -232,37 +281,166 @@ contract ReplayFeesTest is Test {
     }
 
     /// One curator runs the whole week: one tenure, struck on the opening basket. No deposits or
-    /// withdrawals happen in the replay, so the supply at close is the supply at open.
+    /// withdrawals happen in the replay, so the supply at close is the supply at open less what a clawback
+    /// burned. Fees go into escrow for `VEST_EPOCHS` settlements, as in Charter.
     function _settleCharter(uint256 i, uint256 k, Epoch memory e, uint256 nav, Run memory r) internal {
         uint256 supply = r.charter.supply;
         uint256 markBefore = tenures[i].relativeHighWaterMark;
-        Settlement memory st = ParLite.settle(
-            EpochState({
-                startedAt: 0,
-                endsAt: 0,
-                rebalances: 0,
-                curator: address(0xC0),
-                pay: PayTerms({perfFeeBps: PERF_FEE_BPS, aumCapBase: 0, aumCapStep: 0}),
-                fees0: e.fees0,
-                fees1: e.fees1
-            }),
-            tenures[i],
-            EpochClose({nav: nav, supply: supply, price: e.close})
-        );
-        records[i].append(tenures[i], st);
+        Settlement memory st = _settleEscrowed(i, k, e, nav, supply, VEST_EPOCHS);
         assertEq(st.record.hodlEnd, FullMath.mulDivRoundingUp(r.hodlWeek[k], supply, seed), "the week's basket");
         uint256 ratio = ParLite.ratio(nav, st.record.hodlEnd);
+        _assertCharterClaims(st, ratio, markBefore, r.lpMinusHodl[k]);
 
-        // Charter's claims, checked on every epoch of real data: no fee unless the ratio beat the mark it
-        // closed against, so none behind the week's HODL, and never more than the fee rate on alpha.
-        if (ratio <= markBefore) assertEq(st.record.feePaid, 0, "Charter paid at or below its mark");
-        if (r.lpMinusHodl[k] <= 0) assertEq(st.record.feePaid, 0, "Charter paid behind the week's HODL");
-        if (st.record.alpha > 0) assertLe(st.record.feePaid * 10_000, uint256(st.record.alpha) * PERF_FEE_BPS);
-
-        _record(r.charter, k, st.record.feePaid, st.feeShares);
+        r.charter.paid[k] = st.record.feePaid;
+        r.charter.cumulative[k] = _held(i, k) + _releasedValue(i, k);
+        r.charter.supply = supply + st.feeShares - st.burned;
+        r.charter.supplyAfter[k] = r.charter.supply;
+        r.escrow.burnedShares[k] = st.burned;
+        r.escrow.clawedBack[k] = _clawedBack(i, k, r.escrow);
+        r.escrow.released[k] = _releasedAt(i, st);
+        r.escrow.held[k] = _held(i, k);
+        r.escrow.mark[k] = tenures[i].relativeHighWaterMark;
         r.alpha[k] = st.record.alpha;
         r.ratio[k] = ratio;
         r.ratioChange[k] = st.record.ratioChange;
+    }
+
+    /// Charter's relative mark with no escrow: every fee is the curator's when it is paid and nothing is
+    /// clawed back. This is the Charter fee before this change.
+    function _settleCharterGross(uint256 i, uint256 k, Epoch memory e, uint256 nav, Run memory r) internal {
+        uint256 key = _grossKey(i);
+        uint256 supply = r.charterGross.supply;
+        uint256 markBefore = tenures[key].relativeHighWaterMark;
+        Settlement memory st = ParLite.settle(
+            _epochState(k, e, VEST_EPOCHS),
+            tenures[key],
+            new Tranche[](0),
+            EpochClose({nav: nav, supply: supply, price: e.close})
+        );
+        records[key].append(tenures[key], escrows[key], st);
+        _assertCharterClaims(st, ParLite.ratio(nav, st.record.hodlEnd), markBefore, r.lpMinusHodl[k]);
+        _record(r.charterGross, k, st.record.feePaid, st.feeShares);
+    }
+
+    /// Charter's claims, checked on every epoch of real data: no fee unless the ratio beat the mark it
+    /// closed against, so none behind the week's HODL, and never more than the fee rate on alpha.
+    function _assertCharterClaims(Settlement memory st, uint256 ratio, uint256 markBefore, int256 lpMinusHodl)
+        internal
+        pure
+    {
+        if (ratio <= markBefore) assertEq(st.record.feePaid, 0, "Charter paid at or below its mark");
+        if (lpMinusHodl <= 0) assertEq(st.record.feePaid, 0, "Charter paid behind the week's HODL");
+        if (st.record.alpha > 0) assertLe(st.record.feePaid * 10_000, uint256(st.record.alpha) * PERF_FEE_BPS);
+        if (st.feeShares > 0) assertEq(st.burned, 0, "a settlement burns or mints, never both");
+    }
+
+    /// One settlement of the escrowed scheme under `key`, with its bookkeeping for the net-of-clawback value.
+    function _settleEscrowed(uint256 key, uint256 k, Epoch memory e, uint256 nav, uint256 supply, uint8 vestEpochs)
+        internal
+        returns (Settlement memory st)
+    {
+        st = ParLite.settle(
+            _epochState(k, e, vestEpochs),
+            tenures[key],
+            escrows[key],
+            EpochClose({nav: nav, supply: supply, price: e.close})
+        );
+        records[key].append(tenures[key], escrows[key], st);
+        assertLe(st.escrow.length, ParLite.MAX_VEST_EPOCHS, "the escrow stays bounded");
+        if (st.feeShares > 0) {
+            minted[key][k] = st.feeShares;
+            feeOf[key][k] = st.record.feePaid;
+        }
+        for (uint256 j; j < st.released.length; j++) {
+            releasedOf[key][st.released[j].epoch] = st.released[j].shares;
+        }
+    }
+
+    function _epochState(uint256 k, Epoch memory e, uint8 vestEpochs) internal pure returns (EpochState memory) {
+        return EpochState({
+            index: uint32(k),
+            startedAt: 0,
+            endsAt: 0,
+            rebalances: 0,
+            curator: address(0xC0),
+            pay: PayTerms({perfFeeBps: PERF_FEE_BPS, aumCapBase: 0, aumCapStep: 0, vestEpochs: vestEpochs}),
+            fees0: e.fees0,
+            fees1: e.fees1
+        });
+    }
+
+    /// Fee value still in escrow under `key` after epoch `k`: each tranche's fee times the share of it
+    /// that survives.
+    function _held(uint256 key, uint256 k) internal view returns (uint256 value) {
+        Tranche[] storage live = escrows[key];
+        for (uint256 j; j < live.length; j++) {
+            if (live[j].epoch <= k) value += _feeFor(key, live[j].epoch, live[j].shares);
+        }
+    }
+
+    /// Fee value released to the curator under `key` by the close of epoch `k`.
+    function _releasedValue(uint256 key, uint256 k) internal view returns (uint256 value) {
+        for (uint256 j; j <= k; j++) {
+            value += _feeFor(key, j, releasedOf[key][j]);
+        }
+    }
+
+    function _releasedAt(uint256 key, Settlement memory st) internal view returns (uint256 value) {
+        for (uint256 j; j < st.released.length; j++) {
+            value += _feeFor(key, st.released[j].epoch, st.released[j].shares);
+        }
+    }
+
+    /// What the clawback took at close `k`: the fee paid so far, less what is held, released earlier or
+    /// clawed back earlier.
+    function _clawedBack(uint256 key, uint256 k, Escrow memory x) internal view returns (uint256 value) {
+        uint256 paid;
+        uint256 taken;
+        for (uint256 j; j <= k; j++) {
+            paid += feeOf[key][j];
+            if (j < k) taken += x.clawedBack[j];
+        }
+        return paid - taken - _held(key, k) - _releasedValue(key, k);
+    }
+
+    /// `shares` of epoch `j`'s tranche at the fee per share it was paid at.
+    function _feeFor(uint256 key, uint256 j, uint256 shares) internal view returns (uint256) {
+        return minted[key][j] == 0 ? 0 : FullMath.mulDiv(feeOf[key][j], shares, minted[key][j]);
+    }
+
+    function _grossKey(uint256 i) internal view returns (uint256) {
+        return vm.parseJsonUint(json, ".strategyCount") + i;
+    }
+
+    /// The week again under each vesting term: what the curator was paid, what they hold at the end
+    /// (released or still in escrow) and what the clawback took, all in fee value at payment.
+    function _sensitivity(uint256 i) internal returns (string memory out) {
+        uint8[4] memory terms = [uint8(1), 2, 3, 7];
+        string memory obj = string.concat("sensitivity-", vm.toString(i));
+        for (uint256 t; t < terms.length; t++) {
+            uint256 key = SENSITIVITY_KEY + i * 16 + terms[t];
+            (uint256 paid, uint256 last) = _runTerm(i, key, terms[t]);
+            string memory row = string.concat(obj, "-", vm.toString(terms[t]));
+            uint256 kept = _held(key, last) + _releasedValue(key, last);
+            vm.serializeUint(row, "paid", paid);
+            vm.serializeUint(row, "kept", kept);
+            vm.serializeUint(row, "released", _releasedValue(key, last));
+            vm.serializeUint(row, "stillEscrowed", _held(key, last));
+            out = vm.serializeString(obj, vm.toString(terms[t]), vm.serializeUint(row, "clawedBack", paid - kept));
+        }
+    }
+
+    function _runTerm(uint256 i, uint256 key, uint8 term) internal returns (uint256 paid, uint256 last) {
+        uint256 epochs = vm.parseJsonUint(json, ".epochCount");
+        uint256 supply = seed;
+        tenures[key].begin(escrows[key], HodlBasket({amount0: open0, amount1: open1, shares: seed}));
+        for (uint256 k; k < epochs; k++) {
+            Epoch memory e = _epoch(i, k);
+            Settlement memory st = _settleEscrowed(key, k, e, Valuation.nav(e.holdings, e.close), supply, term);
+            supply = supply + st.feeShares - st.burned;
+            paid += st.record.feePaid;
+        }
+        return (paid, epochs - 1);
     }
 
     /// Charter's settlement before the relative high-water mark (7dd456f), restated for comparison. The
@@ -321,6 +499,14 @@ contract ReplayFeesTest is Test {
             supplyAfter: new uint256[](epochs),
             lpNetMinusHodl: new int256[](epochs)
         });
+    }
+
+    function _serialize(string memory key, Escrow memory x) internal returns (string memory) {
+        vm.serializeUint(key, "clawedBack", x.clawedBack);
+        vm.serializeUint(key, "burnedShares", x.burnedShares);
+        vm.serializeUint(key, "released", x.released);
+        vm.serializeUint(key, "held", x.held);
+        return vm.serializeUint(key, "mark", x.mark);
     }
 
     function _serialize(string memory key, Scheme memory x) internal returns (string memory) {

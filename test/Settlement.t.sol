@@ -5,7 +5,7 @@ import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
 
 import {ICharter} from "../src/interfaces/ICharter.sol";
 import {Mandate} from "../src/libraries/MandateLib.sol";
-import {EpochRecord, EpochState, ParLite, Tenure} from "../src/libraries/ParLite.sol";
+import {EpochRecord, EpochState, ParLite, Tenure, Tranche} from "../src/libraries/ParLite.sol";
 
 import {CharterFixture} from "./utils/CharterFixture.sol";
 
@@ -28,25 +28,32 @@ contract SettlementTest is CharterFixture {
         _endEpoch();
     }
 
-    function test_settleEpoch_mintsFeeSharesWorthTheFeeToTheEpochsCurator() public {
+    function test_settleEpoch_escrowsFeeSharesWorthTheFeeForTheEpochsCurator() public {
         _profitableEpoch();
         uint256 supplyBefore = charter.totalShares();
 
         EpochRecord memory record = charter.settleEpoch();
 
-        uint256 feeShares = _shares(curator);
+        uint256 feeShares = _escrowed(curator);
         assertGt(record.feePaid, 0, "the epoch paid a fee");
         assertEq(charter.totalShares(), supplyBefore + feeShares, "only the fee shares were minted");
+        assertEq(_shares(address(charter)), feeShares, "into Charter's own balance");
+        assertEq(_shares(curator), 0, "and none to the curator until they vest");
+        Tranche memory t = charter.escrow()[0];
+        assertEq(t.epoch, 0, "the tranche records the epoch that paid it");
+        assertEq(t.vestsAt, charter.mandate().pay.vestEpochs, "and vests that many settlements later");
         uint256 curatorValue = feeShares * charter.nav() / charter.totalShares();
         assertLe(curatorValue, record.feePaid, "the fee shares are worth no more than the fee");
         assertApproxEqAbs(curatorValue, record.feePaid, 10, "and the fee to within rounding");
         assertEq(record.navEnd, charter.nav(), "NAV is unchanged by the mint: it only dilutes");
 
-        Tenure memory t = charter.tenure();
-        uint256 ratioAfter = charter.nav() * ParLite.WAD / _hodlNow(t);
+        Tenure memory tenure = charter.tenure();
+        uint256 ratioAfter = charter.nav() * ParLite.WAD / _hodlNow(tenure);
         assertGe(ratioAfter, ParLite.WAD, "LPs keep at least HODL, the mark the epoch opened at");
-        assertApproxEqAbs(t.relativeHighWaterMark, ratioAfter, 1e3, "the new mark is the post-fee ratio");
-        assertEq(t.ratioAtOpen, t.relativeHighWaterMark, "and the next epoch opens on it");
+        assertApproxEqAbs(tenure.relativeHighWaterMark, ratioAfter, 1e3, "the new mark is the post-fee ratio");
+        assertEq(tenure.ratioAtOpen, tenure.relativeHighWaterMark, "and the next epoch opens on it");
+        assertEq(t.m1, tenure.relativeHighWaterMark, "the tranche paid up to the new mark");
+        assertLt(t.m0, ParLite.WAD, "from the old mark, restated on the supply after the mint");
 
         EpochRecord[] memory history = charter.trackRecord(curator);
         assertEq(history.length, 1, "one record");
@@ -70,8 +77,8 @@ contract SettlementTest is CharterFixture {
         EpochRecord memory record = charter.settleEpoch();
 
         assertGt(record.feePaid, 0, "the epoch paid a fee");
-        assertGt(_shares(curator), 0, "to the curator who ran it");
-        assertEq(_shares(successor), 0, "not to the one the mandate names now");
+        assertGt(_escrowed(curator), 0, "held for the curator who ran it");
+        assertEq(_escrowed(successor), 0, "not for the one the mandate names now");
         assertEq(charter.trackRecord(curator).length, 1, "the record is the runner's too");
         assertEq(charter.trackRecord(successor).length, 0, "and the successor has none yet");
         assertEq(charter.epoch().curator, successor, "the next epoch is the successor's");
@@ -104,7 +111,7 @@ contract SettlementTest is CharterFixture {
         charter.deposit(50e18, 50e18, 0, bob);
 
         assertEq(charter.trackRecord(curator).length, 1, "the joiner's deposit settled the ended epoch");
-        assertGt(_shares(curator), 0, "and minted its fee before the joiner's shares were sized");
+        assertGt(_escrowed(curator), 0, "and escrowed its fee before the joiner's shares were sized");
         assertEq(charter.epoch().startedAt, block.timestamp, "the joiner is in the new epoch");
         vm.expectPartialRevert(ICharter.EpochNotEnded.selector);
         charter.settleEpoch();
@@ -119,6 +126,7 @@ contract SettlementTest is CharterFixture {
         assertEq(record.ratioChange, 0, "and holds its ratio");
         assertEq(record.feePaid, 0, "and earns nothing");
         assertEq(_shares(curator), 0, "so nothing is minted");
+        assertEq(charter.escrow().length, 0, "or escrowed");
     }
 
     /// @dev The tenure's basket for every share outstanding now, at the oracle, rounded as `ParLite` rounds.

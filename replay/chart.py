@@ -21,15 +21,16 @@ GRID = "#e6e5e1"
 AXIS = "#bdbcb6"
 
 # Fee schemes take the first four categorical slots in order; the set passes the adjacent CVD and
-# normal-vision gates on this surface. Slot 4 (yellow) is below 3:1 contrast, and the old Charter scheme
-# often coincides with the new one, so it is also dashed and every line carries a direct end label.
-# LP minus HODL is the benchmark every fee is read against, so it is drawn in neutral ink, not a hue.
+# normal-vision gates on this surface. Slot 4 (yellow) is below 3:1 contrast, and Charter before clawback
+# coincides with Charter net of clawback until the first clawback, so it is also dashed and every line
+# carries a direct end label. LP minus HODL is the benchmark every fee is read against, so it is drawn in
+# neutral ink, not a hue.
 SERIES = [
     ("lp", "LP minus HODL", INK_2, None),
     ("gross5pct", "5% of gross fees", "#eb6834", None),
     ("shareHwm", "Share-price HWM fee", "#1baf7a", None),
-    ("charter", "Charter fee", "#2a78d6", None),
-    ("charterPerEpoch", "Old Charter fee", "#eda100", "7 5"),
+    ("charter", "Charter, net of clawback", "#2a78d6", None),
+    ("charterGross", "Charter before clawback", "#eda100", "7 5"),
 ]
 
 PANEL_W, Y_AXIS_W, PLOT_W, LABEL_W, GAP = 490, 52, 300, 138, 25
@@ -75,7 +76,7 @@ def panel(x0, name, strategy):
         "gross5pct": [0.0] + [usdc(v) for v in strategy["gross5pct"]["cumulative"]],
         "shareHwm": [0.0] + [usdc(v) for v in strategy["shareHwm"]["cumulative"]],
         "charter": [0.0] + [usdc(v) for v in strategy["charter"]["cumulative"]],
-        "charterPerEpoch": [0.0] + [usdc(v) for v in strategy["charterPerEpoch"]["cumulative"]],
+        "charterGross": [0.0] + [usdc(v) for v in strategy["charterGross"]["cumulative"]],
     }
     values = [v for series in data.values() for v in series]
     ticks, _ = nice_ticks(min(values), max(values))
@@ -147,7 +148,7 @@ def main():
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}" role="img" aria-labelledby="t d">',
         '<title id="t">Curator pay under four fee schemes against LP minus HODL, real Unichain ETH/USDC week</title>',
-        f'<desc id="d">Per strategy, cumulative USDC paid to the curator under 5% of gross fees, a share-price high-water-mark fee, Charter\'s relative high-water mark and the per-epoch settlement it replaced, beside the vault NAV minus holding the opening basket, per {capital:,} USDC deposited. Numbers in replay/out/fees.json.</desc>',
+        f'<desc id="d">Per strategy, cumulative USDC paid to the curator under 5% of gross fees, a share-price high-water-mark fee, and Charter\'s relative high-water mark with and without its escrow and clawback, beside the vault NAV minus holding the opening basket, per {capital:,} USDC deposited. Numbers in replay/out/fees.json.</desc>',
         f'<rect width="{W}" height="{H}" fill="{SURFACE}"/>',
         text(LEFT, 52, "What the curator is paid, and what the LPs made over simply holding", size=28, weight=650),
         text(
@@ -172,8 +173,8 @@ def main():
     footer = [
         f"Model: a {capital:,} USDC vault added to the recorded pool, fees pro rata to its share of active liquidity; no price impact, gas or MEV. "
         f"Fees are paid as shares at each close.",
-        f"Charter = ParLite.settle, a high-water mark on NAV relative to the week's opening basket; old Charter = the per-epoch settlement it replaced. "
-        f"Performance fees at {fees['perfFeeBps'] // 100}%.",
+        f"Charter = ParLite.settle: a high-water mark on NAV over the week's opening basket, each fee escrowed {fees['vestEpochs']} epochs and burned as its gain is given back. "
+        f"Before clawback: the same mark, paid at once. Fees at {fees['perfFeeBps'] // 100}%.",
         "LP minus HODL = vault NAV minus the opening 50/50 basket at the same price, before curator fees. Method, assumptions and biases: replay/BACKTEST.md.",
     ]
     for n, line in enumerate(footer):

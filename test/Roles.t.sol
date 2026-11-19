@@ -191,7 +191,7 @@ contract RolesTest is CharterFixture {
     function test_mandateWrites_keepEveryField() public {
         Mandate memory next = Mandate({
             curator: makeAddr("successor"),
-            pay: PayTerms({perfFeeBps: 1_500, aumCapBase: 2_000e18, aumCapStep: 700e18}),
+            pay: PayTerms({perfFeeBps: 1_500, aumCapBase: 2_000e18, aumCapStep: 700e18, vestEpochs: 5}),
             epochLength: 2 days,
             rebalanceBudget: 6,
             cooldown: 2 hours,
@@ -213,7 +213,7 @@ contract RolesTest is CharterFixture {
         assertEq(abi.encode(charter.mandate()), abi.encode(next), "and applied whole");
 
         Mandate memory tighter = charter.mandate();
-        tighter.pay = PayTerms({perfFeeBps: 1_000, aumCapBase: 1_000e18, aumCapStep: 300e18});
+        tighter.pay = PayTerms({perfFeeBps: 1_000, aumCapBase: 1_000e18, aumCapStep: 300e18, vestEpochs: 6});
         tighter.rebalanceBudget = 5;
         tighter.cooldown = 3 hours;
         tighter.maxDeviation = 120;

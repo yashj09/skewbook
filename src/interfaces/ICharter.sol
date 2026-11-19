@@ -5,7 +5,7 @@ import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 
 import {Mandate} from "../libraries/MandateLib.sol";
 import {Holdings} from "../libraries/ShareMath.sol";
-import {EpochRecord, EpochState, Tenure} from "../libraries/ParLite.sol";
+import {EpochRecord, EpochState, Tenure, Tranche} from "../libraries/ParLite.sol";
 
 /// @notice The optional trade inside a rebalance, on the mandate's venue. `amountIn == 0` means no swap.
 /// @dev No minimum-out: the oracle-measured `maxLossBps` is the bound, and it cannot be fat-fingered.
@@ -20,7 +20,11 @@ interface ICharter {
     event Deposited(address indexed sender, address indexed receiver, uint256 shares, uint256 amount0, uint256 amount1);
     event Withdrawn(address indexed owner, address indexed receiver, uint256 shares, uint256 amount0, uint256 amount1);
     event Rebalanced(address indexed curator, int24 tickLower, int24 tickUpper, uint128 liquidity, SwapLeg swap);
-    event EpochSettled(address indexed curator, uint256 indexed index, EpochRecord record, uint256 feeShares);
+    /// @param feeShares minted into escrow for `curator`
+    /// @param burned escrowed shares clawed back, from any curator's tranches
+    event EpochSettled(
+        address indexed curator, uint256 indexed index, EpochRecord record, uint256 feeShares, uint256 burned
+    );
     event MandateProposed(Mandate mandate, uint48 executableAt);
     event MandateExecuted(Mandate mandate);
     event MandateTightened(Mandate mandate);
@@ -63,6 +67,8 @@ interface ICharter {
     /// @notice Burn shares for their pro-rata slice of every holding. No fee.
     /// @dev Depends on no oracle, pause flag, pending mandate or epoch deadline. It cannot be blocked by
     /// any role or by a dead feed. An LP who leaves before `settleEpoch` is not diluted by that epoch's fee.
+    /// Escrowed fee shares are ordinary shares the hook holds: they count in the supply a slice is cut
+    /// against, and a clawback after the LP has left does not reach them.
     function withdraw(uint256 shares, uint256 amount0Min, uint256 amount1Min, address receiver)
         external
         returns (uint256 amount0, uint256 amount1);
@@ -77,8 +83,10 @@ interface ICharter {
     // ---- Anyone ----
 
     /// @notice Close the running epoch once it has ended: value NAV and the tenure's HODL basket at the
-    /// oracle, mint the performance fee at the epoch's own rate on any new high of NAV over HODL, append the
-    /// curator's record and open the next epoch. Reverts `NoEpoch` before the first deposit.
+    /// oracle; below the relative mark, burn the part of each escrowed fee the vault gave back; release the
+    /// tranches that vest; on a new high of NAV over HODL, mint the performance fee at the epoch's own rate
+    /// into escrow; append the curator's record and open the next epoch. Reverts `NoEpoch` before the first
+    /// deposit.
     function settleEpoch() external returns (EpochRecord memory);
 
     /// @notice Apply the pending mandate once its timelock has passed. Never touches `curatorPaused`.
@@ -131,4 +139,8 @@ interface ICharter {
     /// @notice The running curator's benchmark basket, the ratio of NAV to it they must beat to be paid,
     /// and the ratio the running epoch opened at. All zero before the first deposit.
     function tenure() external view returns (Tenure memory);
+
+    /// @notice Fees held back for curators, oldest first: whose, from which epoch, when they vest, how many
+    /// shares are left and the span of the ratio they paid for. At most `ParLite.MAX_VEST_EPOCHS`.
+    function escrow() external view returns (Tranche[] memory);
 }

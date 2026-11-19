@@ -37,7 +37,7 @@ contract DeployHookScript is BaseScript {
 
         Mandate memory mandate = Mandate({
             curator: vm.envOr("CHARTER_CURATOR", deployerAddress),
-            pay: PayTerms({perfFeeBps: 2000, aumCapBase: 1_000e18, aumCapStep: 500e18}),
+            pay: PayTerms({perfFeeBps: 2000, aumCapBase: 1_000e18, aumCapStep: 500e18, vestEpochs: 7}),
             epochLength: 1 days,
             rebalanceBudget: 4,
             cooldown: 1 hours,
