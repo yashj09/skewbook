@@ -20,13 +20,16 @@ INK_3 = "#8a8983"
 GRID = "#e6e5e1"
 AXIS = "#bdbcb6"
 
-# Fee schemes take the first three categorical slots, which hold apart pairwise for colour-blind readers.
+# Fee schemes take the first four categorical slots in order; the set passes the adjacent CVD and
+# normal-vision gates on this surface. Slot 4 (yellow) is below 3:1 contrast, and the old Charter scheme
+# often coincides with the new one, so it is also dashed and every line carries a direct end label.
 # LP minus HODL is the benchmark every fee is read against, so it is drawn in neutral ink, not a hue.
 SERIES = [
-    ("lp", "LP minus HODL", INK_2),
-    ("gross5pct", "5% of gross fees", "#eb6834"),
-    ("shareHwm", "Share-price HWM fee", "#1baf7a"),
-    ("charter", "Charter fee", "#2a78d6"),
+    ("lp", "LP minus HODL", INK_2, None),
+    ("gross5pct", "5% of gross fees", "#eb6834", None),
+    ("shareHwm", "Share-price HWM fee", "#1baf7a", None),
+    ("charter", "Charter fee", "#2a78d6", None),
+    ("charterPerEpoch", "Old Charter fee", "#eda100", "7 5"),
 ]
 
 PANEL_W, Y_AXIS_W, PLOT_W, LABEL_W, GAP = 490, 52, 300, 138, 25
@@ -54,6 +57,10 @@ def nice_ticks(lo, hi, target=6):
     return [start + i * step for i in range(n + 1)], step
 
 
+def dash_attr(dash):
+    return f' stroke-dasharray="{dash}"' if dash else ""
+
+
 def text(x, y, s, size=14, fill=INK, anchor="start", weight=400, extra=""):
     return (
         f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" '
@@ -68,6 +75,7 @@ def panel(x0, name, strategy):
         "gross5pct": [0.0] + [usdc(v) for v in strategy["gross5pct"]["cumulative"]],
         "shareHwm": [0.0] + [usdc(v) for v in strategy["shareHwm"]["cumulative"]],
         "charter": [0.0] + [usdc(v) for v in strategy["charter"]["cumulative"]],
+        "charterPerEpoch": [0.0] + [usdc(v) for v in strategy["charterPerEpoch"]["cumulative"]],
     }
     values = [v for series in data.values() for v in series]
     ticks, _ = nice_ticks(min(values), max(values))
@@ -96,10 +104,10 @@ def panel(x0, name, strategy):
     out.append(text((px0 + px1) / 2, PLOT_BOTTOM + 46, "day (epoch close)", size=13, fill=INK_2, anchor="middle"))
 
     ends = []
-    for key, title, colour in SERIES:
+    for key, title, colour, dash in SERIES:
         ys = data[key]
         pts = " ".join(f"{sx(i):.1f},{sy(v):.1f}" for i, v in enumerate(ys))
-        out.append(f'<polyline points="{pts}" fill="none" stroke="{colour}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>')
+        out.append(f'<polyline points="{pts}" fill="none" stroke="{colour}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"{dash_attr(dash)}/>')
         for i, v in enumerate(ys):
             out.append(
                 f'<circle cx="{sx(i):.1f}" cy="{sy(v):.1f}" r="4" fill="{colour}" stroke="{SURFACE}" stroke-width="2">'
@@ -138,8 +146,8 @@ def main():
 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}" role="img" aria-labelledby="t d">',
-        '<title id="t">Curator pay under three fee schemes against LP minus HODL, real Unichain ETH/USDC week</title>',
-        f'<desc id="d">Per strategy, cumulative USDC paid to the curator under 5% of gross fees, a share-price high-water-mark fee and Charter, beside the vault NAV minus holding the opening basket, per {capital:,} USDC deposited. Numbers in replay/out/fees.json.</desc>',
+        '<title id="t">Curator pay under four fee schemes against LP minus HODL, real Unichain ETH/USDC week</title>',
+        f'<desc id="d">Per strategy, cumulative USDC paid to the curator under 5% of gross fees, a share-price high-water-mark fee, Charter\'s relative high-water mark and the per-epoch settlement it replaced, beside the vault NAV minus holding the opening basket, per {capital:,} USDC deposited. Numbers in replay/out/fees.json.</desc>',
         f'<rect width="{W}" height="{H}" fill="{SURFACE}"/>',
         text(LEFT, 52, "What the curator is paid, and what the LPs made over simply holding", size=28, weight=650),
         text(
@@ -152,8 +160,8 @@ def main():
         ),
     ]
     lx = LEFT
-    for _, title, colour in SERIES:
-        parts.append(f'<line x1="{lx}" y1="122" x2="{lx + 26}" y2="122" stroke="{colour}" stroke-width="2.5" stroke-linecap="round"/>')
+    for _, title, colour, dash in SERIES:
+        parts.append(f'<line x1="{lx}" y1="122" x2="{lx + 26}" y2="122" stroke="{colour}" stroke-width="2.5" stroke-linecap="round"{dash_attr(dash)}/>')
         parts.append(f'<circle cx="{lx + 13}" cy="122" r="4" fill="{colour}" stroke="{SURFACE}" stroke-width="2"/>')
         parts.append(text(lx + 34, 127, title, size=15, fill=INK))
         lx += 34 + 9 * len(title) + 40
@@ -161,25 +169,15 @@ def main():
     for n, name in enumerate(fees["order"]):
         parts += panel(LEFT + n * (PANEL_W + GAP), name, fees[name])
 
-    parts.append(
-        text(
-            LEFT,
-            H - 46,
-            f"Model: a {capital:,} USDC vault added to the recorded pool, fees pro rata to its share of active liquidity; no price impact, gas or MEV. "
-            f"Fees are paid as shares at each close. Charter = ParLite.settle; both performance fees at {fees['perfFeeBps'] // 100}%.",
-            size=13,
-            fill=INK_2,
-        )
-    )
-    parts.append(
-        text(
-            LEFT,
-            H - 26,
-            "LP minus HODL = vault NAV minus the opening 50/50 basket at the same price, before curator fees. Method, assumptions and biases: replay/BACKTEST.md.",
-            size=13,
-            fill=INK_2,
-        )
-    )
+    footer = [
+        f"Model: a {capital:,} USDC vault added to the recorded pool, fees pro rata to its share of active liquidity; no price impact, gas or MEV. "
+        f"Fees are paid as shares at each close.",
+        f"Charter = ParLite.settle, a high-water mark on NAV relative to the week's opening basket; old Charter = the per-epoch settlement it replaced. "
+        f"Performance fees at {fees['perfFeeBps'] // 100}%.",
+        "LP minus HODL = vault NAV minus the opening 50/50 basket at the same price, before curator fees. Method, assumptions and biases: replay/BACKTEST.md.",
+    ]
+    for n, line in enumerate(footer):
+        parts.append(text(LEFT, H - 66 + 20 * n, line, size=13, fill=INK_2))
     parts.append("</svg>")
     with open(os.path.join(OUT, "fees.svg"), "w") as f:
         f.write("\n".join(parts) + "\n")

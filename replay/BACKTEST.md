@@ -1,10 +1,11 @@
 # Fee-scheme backtest on a real Unichain week
 
-This backtest replays one real week of swaps through three model vaults. It then prices what the curator would earn under three fee schemes:
+This backtest replays one real week of swaps through three model vaults. It then prices what the curator would earn under four fee schemes:
 
 - **5% of gross fees.** The curator takes 5% of the fee income, as Charm does.
 - **Share-price high-water-mark (HWM) fee.** The curator takes 20% of NAV per share above its previous peak. There is no HODL benchmark.
-- **Charter fee.** Charter's own `ParLite.settle` and `TrackRecordLib` compute it at the same 20%. Charter pays only on NAV per share above both the curator's high-water mark and the epoch's HODL basket.
+- **Charter fee.** Charter's own `ParLite.settle` and `TrackRecordLib` compute it at the same 20%. Charter pays only on new highs of NAV relative to the HODL basket the curator's tenure began with. Here one curator runs the whole week, so that basket is the week's opening 50/50 basket.
+- **Old Charter fee.** The per-epoch settlement Charter used before (commit 7dd456f), restated in the test. It re-based the HODL basket at every epoch's open and paid only on NAV per share above both the epoch's basket and a share-price high-water mark.
 
 ![Cumulative curator pay under each scheme against LP minus HODL](out/fees.svg)
 
@@ -12,27 +13,38 @@ Data: 76,802 `Swap` events of the hookless ETH/USDC 0.05% v4 pool on Unichain, 2
 
 ## Headline numbers
 
-| Strategy | Gross fee income | LP − HODL, week | 5% of gross fees | Share-price HWM fee | Charter fee | Epochs behind their HODL basket |
-|---|---|---|---|---|---|---|
-| Wide passive, −33%/+49%, never rebalanced | 7.19 | −4.26 | 0.36 | 1.69 | 0.07 | 1 of 7 |
-| Narrow churn, ±1%, 105 re-centres | 238.69 | −64.72 | 11.93 | 1.64 | 0.02 | 5 of 7 |
-| Moderate curator, ±5%, 5 re-centres | 53.04 | −9.81 | 2.65 | 2.14 | 0.53 | 4 of 7 |
+| Strategy | Gross fee income | LP − HODL, week | 5% of gross fees | Share-price HWM fee | Charter fee | Old Charter fee | Epochs the ratio fell |
+|---|---|---|---|---|---|---|---|
+| Wide passive, −33%/+49%, never rebalanced | 7.19 | −4.26 | 0.36 | 1.69 | 0.21 | 0.07 | 3 of 7 |
+| Narrow churn, ±1%, 105 re-centres | 238.69 | −64.72 | 11.93 | 1.64 | 0.02 | 0.02 | 4 of 7 |
+| Moderate curator, ±5%, 5 re-centres | 53.04 | −9.81 | 2.65 | 2.14 | 1.58 | 0.53 | 4 of 7 |
 
 - **LP − HODL, week** is the vault's NAV minus the opening 50/50 basket at the same closing price, before any curator fee.
-- The three fee columns are the cumulative curator pay, each epoch's fee valued at that epoch's close.
-- **Epochs behind their HODL basket** counts the epochs where NAV closed below the basket the epoch opened with. That basket is Charter's benchmark.
+- The four fee columns are the cumulative curator pay, each epoch's fee valued at that epoch's close.
+- **The ratio** is NAV per share over the week's basket per share, Charter's benchmark. **Epochs the ratio fell** counts the epochs in which the vault lost ground on holding.
+
+## Which faults the relative high-water mark fixes
+
+The previous run of this backtest found three faults in the old Charter fee. This run tests the fix.
+
+| Fault in the old Charter fee | Fixed? | Evidence in this week |
+|---|---|---|
+| Re-basing the basket each epoch forgave earlier losses. | Yes | Losses now carry forward. Every vault ends below its mark and must re-earn 0.56% (wide), 7.4% (narrow) or 1.9% (moderate) on HODL before the next fee. |
+| The share-price mark withheld pay for beating HODL in a falling market. | Yes | Day 2 was a down day. Wide and moderate gained on HODL, and Charter paid them 0.14 and 1.06. The old fee paid nothing. |
+| It paid curators whose LPs ended the week behind HODL. | No, and worse here | Charter paid 0.21 (wide) and 1.58 (moderate) on days 1 and 2, at ratio peaks. Both vaults ended behind HODL. The old fee paid 0.07 and 0.53. |
 
 ## What the data shows
 
 These findings include the ones that cut against the pitch.
 
-1. **5% of gross fees pays the curator whatever the LPs get.** It paid in every epoch where the vault trailed its HODL basket: 1 of 1 for wide, 5 of 5 for narrow and 4 of 4 for moderate. The narrow churner collected 11.93 while its LPs ended 64.72 behind HODL. Under that scheme its LPs end 75.85 behind HODL, against 64.72 before fees.
-2. **Charter never paid in an epoch where NAV trailed HODL.** The test asserts this on all 21 epochs, together with "fee ≤ 20% of the outperformance".
-3. **In this week the share-price HWM paid only on day 1, for market gains.** That was the only up day. The HWM fee was 1.64 to 2.14, against 0.02 to 0.53 for Charter. After day 1, NAV per share stayed below the peak, so the HWM paid nothing more. This week does *not* show the HWM paying while LPs trail HODL. On day 1 all three vaults were ahead of HODL. What the HWM did was charge 4 to 97 times Charter's fee for gains that holding would also have made. The claim that a share-price HWM pays in a rising market while LPs trail HODL is tested here on one day only. One falling week cannot settle it.
-4. **Charter also paid curators whose LPs ended the week behind HODL.** All three vaults were ahead of HODL at the day-1 close, so Charter paid each curator then (0.07, 0.02 and 0.53). All three ended the week behind HODL. Charter settles per epoch and claws nothing back. The flag `epochsCharterPaidWhileBehindWeekHodl` in `fees.json` is 0 only because day 1 was an up day.
-5. **Charter withheld pay from real per-epoch outperformance in the falling market.** NAV per share stayed under the day-1 mark, so no later epoch paid. That held even where NAV beat the epoch's HODL basket: wide beat it on 6 of 7 days, moderate on 3 and narrow on 2. Twenty percent of every positive epoch would have been 0.84, 0.74 and 0.81. Charter paid 0.07, 0.02 and 0.53. In a falling market the mark binds well before the HODL hurdle does, which is hard on curators.
-6. **The per-epoch HODL benchmark is not the week's HODL.** Each epoch re-bases the basket to what the vault holds at its open. Wide's per-epoch alphas sum to +3.02, but over the week it trailed HODL by 4.26. Re-basing forgives impermanent loss built up in earlier epochs. In this week the mark covered that gap. In a choppy market that ends higher, it would not.
-7. **The pool is thin, so results depend on size.** A 1,000 USDC narrow vault takes 5.7% of the pool's week of fees (4,201.72 USDC on 76,801 swaps). At 100,000 USDC it would take 84%, which makes "the vault doesn't move the price" untenable. The headline therefore uses 1,000 USDC (see [Size](#size)).
+1. **5% of gross fees pays the curator whatever the LPs get.** It paid in every epoch where the vault closed behind the week's HODL: 4 of 4 for wide, 6 of 6 for narrow and 4 of 4 for moderate. The narrow churner collected 11.93 while its LPs ended 64.72 behind HODL. Under that scheme its LPs end 75.85 behind HODL, against 64.72 before fees.
+2. **Charter never paid in an epoch where the vault was behind the week's HODL or where its ratio fell.** That is 0 of 14 and 0 of 11 epochs across the three strategies. On all 21 epochs, the test asserts three things: no fee at or below the mark the epoch closed against, no fee behind the week's HODL, and a fee of at most 20% of alpha.
+3. **The relative mark pays for beating HODL in a falling market.** On day 2, ETH fell and the week's basket went from 1,008.10 to 993.06. NAV per share fell for every vault. Wide's ratio still rose from 1.00035 to 1.00100, and moderate's from 1.0026 to 1.0074. Charter paid 0.14 and 1.06 on that gain. The old fee paid nothing, because NAV per share was below its day-1 mark. That share-price mark is the third fault, and it no longer exists.
+4. **A loss against HODL now carries forward.** Wide beat each day's opening basket on 6 of 7 days. Its per-epoch alphas sum to +3.02, but over the week it trailed HODL by 4.26. Charter's alpha is now measured against the week's basket, so it reads −4.46 at the close, after fees. On days 5 and 6 wide beat the day's basket by 1.96 and 0.90, and its ratio rose. Charter paid nothing, because the ratio was still below the mark set on day 2. Wide must gain 5.26 on HODL before its next fee, narrow 64.80 and moderate 17.25. The old fee did not pay on those days either, but only because its share-price mark happened to bind. In this week the second fault never cost the LPs anything under the old fee.
+5. **The relative mark does not fix the first fault, and in this week it paid more for gains that reversed.** Every Charter fee in the week was paid on day 1 or day 2, at a peak of the ratio. Every vault then fell behind HODL by day 4 and ended the week there. Charter paid wide 0.21 and moderate 1.58, three times the old fee's 0.07 and 0.53. Narrow was paid 0.02 under both. Moderate's peak lead over HODL was 7.87 on day 2. Charter took 20% of that lead, then the vault ended 9.81 behind. Its LPs end 11.28 behind HODL after Charter's fee, against 10.30 under the old fee and 11.78 under the share-price HWM. There is no clawback. The fix that removed the share-price mark also removed what had blocked the day-2 payment. Paying only on new highs bounds how much a curator can take from an oscillating ratio, but cannot return a fee paid at a peak. Holding fee shares back for some epochs and burning them on a later drawdown would. That is an open question in [DESIGN.md](../DESIGN.md).
+6. **Charter still pays less than either baseline for every strategy, but the gap is smaller.** Charter paid 0.21, 0.02 and 1.58, against 0.36, 11.93 and 2.65 for 5% of gross and 1.69, 1.64 and 2.14 for the share-price HWM. For moderate, the share-price HWM paid 4.1 times the old Charter fee but only 1.36 times the new one.
+7. **In this week the share-price HWM paid only on day 1, for market gains.** That was the only up day. After day 1, NAV per share stayed below the peak, so the HWM paid nothing more. This week does *not* show the HWM paying while LPs trail HODL; on day 1 all three vaults were ahead of HODL. The claim that a share-price HWM pays in a rising market while LPs trail HODL is tested here on one day only. One falling week cannot settle it.
+8. **The pool is thin, so results depend on size.** A 1,000 USDC narrow vault takes 5.7% of the pool's week of fees (4,201.72 USDC on 76,801 swaps). At 100,000 USDC it would take 84%, which makes "the vault doesn't move the price" untenable. The headline therefore uses 1,000 USDC (see [Size](#size)).
 
 ## Method
 
@@ -45,12 +57,13 @@ These findings include the ones that cut against the pitch.
   - *Wide*: ±4,000 ticks, never re-centred. It stayed in range all week.
   - *Narrow*: ±100 ticks, re-centred on the first swap that ends outside the range.
   - *Moderate*: ±490 ticks, at most one re-centre per epoch. The vault re-centres on the first swap that leaves the range. After that it waits out of range until the next epoch. The first deploy does not count against the budget.
-- **Epochs.** There are seven 24-hour epochs from the window start. An epoch closes at the pool price after its last swap, which stands in for the oracle. At close, the vault collects its position's fees into idle balances, as `Charter._settleEpoch` does. The next epoch's basket is the vault's holdings at that same price, as in `Charter._openEpoch`.
+- **Epochs.** There are seven 24-hour epochs from the window start. An epoch closes at the pool price after its last swap, which stands in for the oracle. At close, the vault collects its position's fees into idle balances, as `Charter._settleEpoch` does. `epochs.json` also records each epoch's opening basket: the vault's holdings at the previous close's price. Only the old Charter fee uses it.
 - **Fee schemes** (`test/replay/ReplayFees.t.sol`).
   - Supply starts at `ShareMath.seedShares` of the opening basket.
-  - *Charter*: `ParLite.settle` runs with the epoch's basket, fees and supply. `TrackRecordLib.open` and `append` keep the mark. `perfFeeBps` is 2000, as in `CharterFixture`.
+  - *Charter*: `TrackRecordLib.begin` starts one tenure at epoch 0 on the opening basket over the seed supply, with the mark at 1. Each epoch, `ParLite.settle` runs with that tenure, the epoch's fees and the supply, and `TrackRecordLib.append` keeps the mark and the opening ratio. `perfFeeBps` is 2000, as in `CharterFixture`.
+  - *Old Charter*: the old `ParLite.settle` restated in the test, with its roundings. Each epoch's basket is the vault's holdings at its open, and the hurdle is the higher of that basket per share and a share-price mark. The mark starts at the opening NAV per share and moves to post-fee NAV per share on a payout. Its fee series equals the Charter series of the previous run, at 7dd456f, to the unit.
   - *5% of gross*: 5% of `Valuation.quote(fees0, fees1, close)`.
-  - *Share-price HWM*: 20% of NAV per share above the mark. The mark starts at the opening NAV per share and moves to post-fee NAV per share on a payout, the same rule Charter's mark follows.
+  - *Share-price HWM*: 20% of NAV per share above the mark. The mark starts at the opening NAV per share and moves to post-fee NAV per share on a payout, the rule the old Charter mark followed.
   - Each scheme pays in shares worth its fee, sized as `ParLite.settle` sizes them. NAV is therefore identical across schemes, and only ownership differs. `fees.json` also gives each scheme's `lpNetMinusHodl`: the LPs' own shares minus HODL.
 
 ## Assumptions and their bias
@@ -66,7 +79,8 @@ These findings include the ones that cut against the pitch.
 | The pool price at close stands in for the oracle. | Neutral between schemes: NAV, HODL and fees all use the same price. |
 | Epoch 0 opens at the first swap's post-price (54 s into the window). That swap's fee is excluded. | Negligible. |
 | Fees are paid as minted shares, not skimmed from fee tokens (Charm skims). | Equal value to LPs when paid. Later compounding differs at the second order. |
-| Cumulative pay is the nominal sum of each epoch's fee at its close. Fee shares are not re-marked. | Overstates what fee shares paid early in a falling week are worth at the end. That inflates every scheme that paid on day 1, which is all three. |
+| Cumulative pay is the nominal sum of each epoch's fee at its close. Fee shares are not re-marked. | Overstates what fee shares paid early in a falling week are worth at the end. That inflates every scheme that paid on days 1 and 2, which is all four. |
+| One curator runs each vault all week, so Charter has one tenure and one basket. | A curator change would start a new tenure at parity and drop the earlier tenure's loss. The replay does not exercise that. |
 | One week, one pool, one direction (ETH −12.4%, one up day). | The result for rising markets is unmeasured, beyond day 1. |
 
 ## Size
@@ -86,7 +100,8 @@ Between 100 and 1,000 USDC, fee income per unit of capital barely changes for wi
 
 - **Price path.** The first and last swap prices are 2,042.56 and 1,789.71 USDC. The week's HODL is 1,000 × (0.5 × 1,789.71 / 2,042.56 + 0.5) = 938.10, which matches `hodlWeek` in `fees.json`.
 - **Wide against closed form.** A ±4,000-tick position opened at 2,042.56 and marked at 1,789.71 loses 1.20% to HODL (11.28 on 938.10). The replay's fees add 7.19, so the closed form predicts −4.09. The replay gives −4.26. The 0.17 gap comes from three sources: fees taken in ETH lose value as ETH falls, collected fees sit idle, and the first deploy paid a swap fee.
-- **Port.** For all 21 epochs, the Foundry test asserts that `Valuation.nav`, the HODL value and the fee value equal the Python numbers exactly. The Python `TickMath` port reproduces the event `tick` for all 76,802 swaps.
+- **Port.** For all 21 epochs, the Foundry test asserts that `Valuation.nav`, each epoch's basket value and the fee value equal the Python numbers exactly. It also asserts that Charter's `hodlEnd` is the week's basket scaled to the supply. The Python `TickMath` port reproduces the event `tick` for all 76,802 swaps.
+- **Old scheme.** The restated old Charter fee, the two baselines and the vault's NAV series match the `fees.json` committed at 7dd456f to the unit.
 
 ## Reproduce
 
@@ -98,14 +113,16 @@ forge test --match-path 'test/replay/*'        # reads epochs.json, writes repla
 python3 -I replay/chart.py                     # writes replay/out/fees.svg
 ```
 
-`replay/reproduce.sh` runs all three commands and prints the SHA-256 of each output. Two clean runs, with `cache/`, `out/` and `replay/out/` deleted in between, gave the same hashes:
+`replay/reproduce.sh` runs all three commands and prints the SHA-256 of each output. Both runs regenerated every file in `replay/out/`. The second compiled from scratch into empty build directories (`FOUNDRY_OUT` and `FOUNDRY_CACHE_PATH` set to new paths). The two runs gave the same hashes:
 
 ```
 751b74842360a93bf7ff961dfda66adfde92f1a68e6695a9b664cf2cfca8bc65  replay/out/epochs.json
 440006a622bc1a2f75b4c8060f75b4bd02ea36bf8d865421a53ec91c493908b3  replay/out/epochs.csv
-b3f0b459b284d09207e32445ccf131a06a61e107bf4b82ef18126fcaed74d207  replay/out/fees.json
-f34ee51f41a4d62bbb3afd3d60f683f144b43536a69da90a0076fac9fdc9b374  replay/out/fees.svg
+050d57d09755c7ba67f7912f040b61cc970bf529d7a7ab6e04988823f31072e2  replay/out/fees.json
+dc76571f866db7e2f054780e6b7e70ab237e6e76a61c4673d3c8b5679e710699  replay/out/fees.svg
 ```
+
+`epochs.json` and `epochs.csv` are unchanged from the previous run, because the vault model did not change.
 
 `foundry.toml` grants `read-write` on `replay/out/` so the test can read `epochs.json` and write `fees.json`. `backtest.py` checks the CSV against the SHA-256 in its `.meta.json` before it runs.
 
@@ -114,7 +131,7 @@ f34ee51f41a4d62bbb3afd3d60f683f144b43536a69da90a0076fac9fdc9b374  replay/out/fee
 | File | What it is |
 |---|---|
 | `replay/backtest.py` | The vault model; writes `out/epochs.json` and `out/epochs.csv` |
-| `test/replay/ReplayFees.t.sol` | Runs the epochs through `ParLite.settle`, `TrackRecordLib` and the two baselines; writes `out/fees.json` |
+| `test/replay/ReplayFees.t.sol` | Runs the epochs through `ParLite.settle`, `TrackRecordLib`, the restated old Charter fee and the two baselines; writes `out/fees.json` |
 | `replay/chart.py` | Renders `out/fees.svg` |
 | `replay/out/epochs.json` | Per strategy and epoch: prices, HODL basket, holdings at close, fees, NAV, HODL value, re-centres and pool fees |
-| `replay/out/fees.json` | Per strategy: each scheme's fee per epoch and cumulative, supply after each epoch, LP-net minus HODL, Charter's alpha and mark, and the trailing-epoch counts |
+| `replay/out/fees.json` | Per strategy: each scheme's fee per epoch and cumulative, supply after each epoch and LP-net minus HODL (`charter`, `charterPerEpoch`, `gross5pct`, `shareHwm`). Also Charter's ratio, ratio change, cumulative alpha, final relative mark and non-negative epoch count, each epoch's alpha against its own opening basket (`perEpochAlpha`), and `counts`: epochs where the ratio fell or the vault was behind the week's HODL, and which schemes paid in them |
