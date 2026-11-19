@@ -2,7 +2,7 @@
 
 Curated liquidity on Uniswap v4 that pays the curator only for beating HODL.
 
-Charter is a hook that opens its own pool and is its only LP. LPs deposit into the hook and hold ERC-6909 shares. A curator moves the hook's liquidity inside an on-chain mandate. The curator is paid a performance fee only on NAV per share above both their high-water mark and the value of simply holding, and builds a per-epoch track record on-chain. LPs can always withdraw, with no fee.
+Charter is a hook that opens its own pool and is its only LP. LPs deposit into the hook and hold ERC-6909 shares. A curator moves the hook's liquidity inside an on-chain mandate. The curator is paid a performance fee only on new highs of NAV relative to simply holding the basket the vault had when their tenure began, and builds a per-epoch track record on-chain. LPs can always withdraw, with no fee.
 
 **Status: contracts filled in.** Every entry point is implemented and tested; the replay and the threat model are next. Read [DESIGN.md](DESIGN.md) first.
 

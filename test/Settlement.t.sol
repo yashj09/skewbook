@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
+import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
+
 import {ICharter} from "../src/interfaces/ICharter.sol";
 import {Mandate} from "../src/libraries/MandateLib.sol";
-import {EpochRecord, EpochState, ParLite} from "../src/libraries/ParLite.sol";
+import {EpochRecord, EpochState, ParLite, Tenure} from "../src/libraries/ParLite.sol";
 
 import {CharterFixture} from "./utils/CharterFixture.sol";
 
 /// @notice What `settleEpoch` writes: fee shares to the epoch's curator worth the fee, one record, the
-/// next epoch's basket. And `deposit` settles an overdue epoch before a joiner buys in.
+/// tenure's mark, and the next epoch on the same basket. And `deposit` settles an overdue epoch before a
+/// joiner buys in.
 contract SettlementTest is CharterFixture {
     address internal bob = makeAddr("bob");
 
@@ -17,7 +20,7 @@ contract SettlementTest is CharterFixture {
         _fund(bob, 1_000e18);
     }
 
-    /// @dev Fees at a flat price beat HODL and the curator's opening mark.
+    /// @dev Fees at a flat price beat HODL, which is the tenure's opening mark.
     function _profitableEpoch() internal {
         _fundVault();
         _washVolume(20, 5e18);
@@ -39,9 +42,11 @@ contract SettlementTest is CharterFixture {
         assertApproxEqAbs(curatorValue, record.feePaid, 10, "and the fee to within rounding");
         assertEq(record.navEnd, charter.nav(), "NAV is unchanged by the mint: it only dilutes");
 
-        uint256 navPerShare = charter.nav() * ParLite.WAD / charter.totalShares();
-        assertGe(navPerShare, charter.highWaterMark(curator), "LPs keep at least the new mark");
-        assertApproxEqAbs(navPerShare, charter.highWaterMark(curator), 1e3, "which is post-fee NAV per share");
+        Tenure memory t = charter.tenure();
+        uint256 ratioAfter = charter.nav() * ParLite.WAD / _hodlNow(t);
+        assertGe(ratioAfter, ParLite.WAD, "LPs keep at least HODL, the mark the epoch opened at");
+        assertApproxEqAbs(t.relativeHighWaterMark, ratioAfter, 1e3, "the new mark is the post-fee ratio");
+        assertEq(t.ratioAtOpen, t.relativeHighWaterMark, "and the next epoch opens on it");
 
         EpochRecord[] memory history = charter.trackRecord(curator);
         assertEq(history.length, 1, "one record");
@@ -70,15 +75,15 @@ contract SettlementTest is CharterFixture {
         assertEq(charter.trackRecord(curator).length, 1, "the record is the runner's too");
         assertEq(charter.trackRecord(successor).length, 0, "and the successor has none yet");
         assertEq(charter.epoch().curator, successor, "the next epoch is the successor's");
-        assertEq(
-            charter.highWaterMark(successor),
-            charter.nav() * ParLite.WAD / charter.totalShares(),
-            "starting at today's NAV per share, not at the predecessor's mark"
-        );
+        Tenure memory t = charter.tenure();
+        assertEq(t.basket.shares, charter.totalShares(), "on a basket struck for today's supply");
+        assertApproxEqAbs(_hodlNow(t), charter.nav(), 2, "worth today's NAV");
+        assertEq(t.relativeHighWaterMark, ParLite.WAD, "starting at parity, not at the predecessor's mark");
     }
 
-    function test_settleEpoch_opensTheNextEpochOnTodaysBasket() public {
+    function test_settleEpoch_opensTheNextEpochOnTheSameBasket() public {
         _profitableEpoch();
+        Tenure memory before = charter.tenure();
         charter.settleEpoch();
 
         EpochState memory e = charter.epoch();
@@ -86,10 +91,10 @@ contract SettlementTest is CharterFixture {
         assertEq(e.endsAt, block.timestamp + charter.mandate().epochLength, "for one epoch length");
         assertEq(e.rebalances, 0, "with a fresh budget");
         assertEq(e.fees0 + e.fees1, 0, "and no fees yet");
-        assertEq(e.hodl.shares, charter.totalShares(), "its basket backs the supply after the fee mint");
-        assertApproxEqAbs(
-            _quote(e.hodl.amount0, e.hodl.amount1), charter.nav(), 2, "and is worth today's NAV at the oracle"
+        assertEq(
+            abi.encode(charter.tenure().basket), abi.encode(before.basket), "the same curator keeps the same basket"
         );
+        assertLt(before.basket.shares, charter.totalShares(), "though the fee mint grew the supply it is scaled to");
     }
 
     function test_deposit_settlesAnOverdueEpochFirst() public {
@@ -111,7 +116,16 @@ contract SettlementTest is CharterFixture {
 
         EpochRecord memory record = charter.settleEpoch();
         assertEq(record.alpha, 0, "an untouched vault ties HODL exactly");
+        assertEq(record.ratioChange, 0, "and holds its ratio");
         assertEq(record.feePaid, 0, "and earns nothing");
         assertEq(_shares(curator), 0, "so nothing is minted");
+    }
+
+    /// @dev The tenure's basket for every share outstanding now, at the oracle, rounded as `ParLite` rounds.
+    function _hodlNow(Tenure memory t) internal view returns (uint256) {
+        return
+            FullMath.mulDivRoundingUp(
+                _quote(t.basket.amount0, t.basket.amount1), charter.totalShares(), t.basket.shares
+            );
     }
 }

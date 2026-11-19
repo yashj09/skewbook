@@ -5,7 +5,7 @@ import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 
 import {Mandate} from "../libraries/MandateLib.sol";
 import {Holdings} from "../libraries/ShareMath.sol";
-import {EpochRecord, EpochState} from "../libraries/ParLite.sol";
+import {EpochRecord, EpochState, Tenure} from "../libraries/ParLite.sol";
 
 /// @notice The optional trade inside a rebalance, on the mandate's venue. `amountIn == 0` means no swap.
 /// @dev No minimum-out: the oracle-measured `maxLossBps` is the bound, and it cannot be fat-fingered.
@@ -76,9 +76,9 @@ interface ICharter {
 
     // ---- Anyone ----
 
-    /// @notice Close the running epoch once it has ended: value NAV and HODL at the oracle, mint the
-    /// performance fee at the epoch's own rate, append the curator's record and open the next epoch.
-    /// Reverts `NoEpoch` before the first deposit.
+    /// @notice Close the running epoch once it has ended: value NAV and the tenure's HODL basket at the
+    /// oracle, mint the performance fee at the epoch's own rate on any new high of NAV over HODL, append the
+    /// curator's record and open the next epoch. Reverts `NoEpoch` before the first deposit.
     function settleEpoch() external returns (EpochRecord memory);
 
     /// @notice Apply the pending mandate once its timelock has passed. Never touches `curatorPaused`.
@@ -128,6 +128,7 @@ interface ICharter {
 
     function trackRecord(address curator) external view returns (EpochRecord[] memory);
 
-    /// @notice NAV per share, WAD, that `curator` must beat to be paid. 0 until their first epoch opens.
-    function highWaterMark(address curator) external view returns (uint256);
+    /// @notice The running curator's benchmark basket, the ratio of NAV to it they must beat to be paid,
+    /// and the ratio the running epoch opened at. All zero before the first deposit.
+    function tenure() external view returns (Tenure memory);
 }

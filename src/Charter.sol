@@ -8,7 +8,6 @@ import {ERC6909} from "@uniswap/v4-core/src/ERC6909.sol";
 import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {IUnlockCallback} from "@uniswap/v4-core/src/interfaces/callback/IUnlockCallback.sol";
-import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
 import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
 import {LPFeeLibrary} from "@uniswap/v4-core/src/libraries/LPFeeLibrary.sol";
 import {SqrtPriceMath} from "@uniswap/v4-core/src/libraries/SqrtPriceMath.sol";
@@ -33,6 +32,7 @@ import {
     HodlBasket,
     ParLite,
     Settlement,
+    Tenure,
     TrackRecord,
     TrackRecordLib
 } from "./libraries/ParLite.sol";
@@ -74,6 +74,7 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     using PoolIdLibrary for PoolKey;
     using StateLibrary for IPoolManager;
     using TrackRecordLib for TrackRecord;
+    using TrackRecordLib for Tenure;
 
     /// @notice ERC-6909 id of the vault share.
     uint256 public constant SHARES = 0;
@@ -116,6 +117,8 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
 
     uint256 public totalShares;
     EpochState internal _epoch;
+    /// @dev The running epoch's curator's. One curator runs at a time, so one tenure is live.
+    Tenure internal _tenure;
     mapping(address curator => TrackRecord) internal _records;
 
     /// @dev The swap leg runs an external pool's hooks mid-rebalance, while the position is out of the pool
@@ -614,8 +617,8 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         return _records[curator].epochs;
     }
 
-    function highWaterMark(address curator) external view returns (uint256) {
-        return _records[curator].highWaterMark;
+    function tenure() external view returns (Tenure memory) {
+        return _tenure;
     }
 
     // ---------------------------------------------------------------- single writers
@@ -629,41 +632,34 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     function _settleEpoch(OraclePrice price) private returns (EpochRecord memory) {
         if (_positionLiquidity() > 0) _unlock(abi.encode(Op.CollectFees));
         EpochState memory e = _epoch;
-        TrackRecord storage record = _records[e.curator];
         Settlement memory s = ParLite.settle(
-            e,
-            EpochClose({
-                nav: Valuation.nav(_holdings(), price),
-                supply: totalShares,
-                price: price,
-                highWaterMark: record.highWaterMark
-            })
+            e, _tenure, EpochClose({nav: Valuation.nav(_holdings(), price), supply: totalShares, price: price})
         );
         if (s.feeShares > 0) _mintShares(e.curator, s.feeShares);
-        uint256 index = record.append(s);
+        uint256 index = _records[e.curator].append(_tenure, s);
         emit EpochSettled(e.curator, index, s.record, s.feeShares);
         _openEpoch(price);
         return s.record;
     }
 
-    /// @dev Copies the mandate's curator, pay terms and epoch length into the new epoch, snapshots the HODL
-    /// basket at the oracle, and starts a first-time curator's high-water mark at today's NAV per share.
+    /// @dev Copies the mandate's curator, pay terms and epoch length into the new epoch. Under a curator
+    /// other than the last epoch's (every curator is nonzero, so the first epoch counts), it starts a tenure
+    /// on what the vault holds at the oracle now. Otherwise the tenure's basket and mark carry on.
     function _openEpoch(OraclePrice price) private {
-        (uint256 amount0, uint256 amount1) = Valuation.amountsAt(_holdings(), price);
-        uint256 supply = totalShares;
         address curator = _mandate.curator;
+        if (curator != _epoch.curator) {
+            (uint256 amount0, uint256 amount1) = Valuation.amountsAt(_holdings(), price);
+            _tenure.begin(HodlBasket({amount0: amount0, amount1: amount1, shares: totalShares}));
+        }
         _epoch = EpochState({
             startedAt: uint48(block.timestamp),
             endsAt: uint48(block.timestamp + _mandate.epochLength),
             rebalances: 0,
             curator: curator,
             pay: _mandate.pay,
-            hodl: HodlBasket({amount0: amount0, amount1: amount1, shares: supply}),
             fees0: 0,
             fees1: 0
         });
-        // Rounded down, as `ParLite.settle` rounds NAV per share.
-        _records[curator].open(FullMath.mulDiv(Valuation.quote(amount0, amount1, price), ParLite.WAD, supply));
     }
 
     /// @dev With `_burnShares`, the only writers of `totalShares`.

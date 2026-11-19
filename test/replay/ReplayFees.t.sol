@@ -12,6 +12,7 @@ import {
     ParLite,
     PayTerms,
     Settlement,
+    Tenure,
     TrackRecord,
     TrackRecordLib
 } from "../../src/libraries/ParLite.sol";
@@ -26,6 +27,7 @@ import {MockOracle} from "../../src/oracles/MockOracle.sol";
 /// NAV) are the same under all three and only who owns them differs.
 contract ReplayFeesTest is Test {
     using TrackRecordLib for TrackRecord;
+    using TrackRecordLib for Tenure;
 
     string internal constant IN = "replay/out/epochs.json";
     string internal constant OUT = "replay/out/fees.json";
@@ -74,6 +76,8 @@ contract ReplayFeesTest is Test {
 
     MockOracle internal feed;
     mapping(uint256 => TrackRecord) internal records;
+    /// One curator runs each strategy all week: one tenure, struck on the opening basket.
+    mapping(uint256 => Tenure) internal tenures;
     string internal json;
     uint256 internal open0;
     uint256 internal open1;
@@ -122,21 +126,28 @@ contract ReplayFeesTest is Test {
 
     function _step(uint256 i, uint256 k, Run memory r) internal {
         Epoch memory e = _epoch(i, k);
-        uint256 openNavPerShare = FullMath.mulDiv(Valuation.quote(e.hodl0, e.hodl1, e.open), WAD, r.charter.supply);
-        records[i].open(openNavPerShare);
-        if (k == 0) r.hwm.mark = openNavPerShare;
+        if (k == 0) {
+            tenures[i].begin(HodlBasket({amount0: open0, amount1: open1, shares: seed}));
+            r.hwm.mark = FullMath.mulDiv(Valuation.quote(open0, open1, e.open), WAD, seed);
+        }
 
         uint256 nav = Valuation.nav(e.holdings, e.close);
         assertEq(nav, _jsonUint(i, k, "nav"), "Valuation.nav disagrees with the Python port");
         uint256 feesValue = Valuation.quote(e.fees0, e.fees1, e.close);
         assertEq(feesValue, _jsonUint(i, k, "feesValue"), "fee value disagrees with the Python port");
 
+        assertEq(
+            Valuation.quote(e.hodl0, e.hodl1, e.close),
+            _jsonUint(i, k, "hodlValue"),
+            "HODL disagrees with the Python port"
+        );
+        uint256 hodlWeek = Valuation.quote(open0, open1, e.close);
         Settlement memory st = _settleCharter(i, e, nav, r.charter.supply);
-        assertEq(st.record.hodlEnd, _jsonUint(i, k, "hodlValue"), "HODL disagrees with the Python port");
+        assertEq(st.record.hodlEnd, FullMath.mulDivRoundingUp(hodlWeek, r.charter.supply, seed), "the week's basket");
         _record(r.charter, k, st.record.feePaid, st.feeShares);
 
-        // Charter's claim, checked on every epoch of real data: no fee unless NAV beat HODL, and never
-        // more than the fee rate on the outperformance.
+        // Charter's claim, checked on every epoch of real data: no fee unless NAV beat the tenure's HODL,
+        // and never more than the fee rate on the outperformance.
         if (st.record.alpha <= 0) assertEq(st.record.feePaid, 0, "Charter paid without beating HODL");
         else assertLe(st.record.feePaid * 10_000, uint256(st.record.alpha) * PERF_FEE_BPS);
 
@@ -144,7 +155,7 @@ contract ReplayFeesTest is Test {
         _payHwm(r.hwm, k, nav);
 
         r.nav[k] = nav;
-        r.hodlWeek[k] = Valuation.quote(open0, open1, e.close);
+        r.hodlWeek[k] = hodlWeek;
         r.lpMinusHodl[k] = int256(nav) - int256(r.hodlWeek[k]);
         r.alpha[k] = st.record.alpha;
         r.grossFees[k] = feesValue;
@@ -172,7 +183,7 @@ contract ReplayFeesTest is Test {
         vm.serializeUint(key, "epochsGrossPaidWhileTrailing", r.grossPaidTrailing);
         vm.serializeUint(key, "epochsHwmPaidWhileTrailing", r.hwmPaidTrailing);
         vm.serializeUint(key, "epochsCharterPaidWhileBehindWeekHodl", r.charterPaidBehindWeek);
-        vm.serializeUint(key, "charterHighWaterMark", records[i].highWaterMark);
+        vm.serializeUint(key, "charterHighWaterMark", tenures[i].relativeHighWaterMark);
         vm.serializeUint(key, "charterNonNegativeEpochs", records[i].nonNegativeEpochs);
         vm.serializeString(key, "charter", _serialize(string.concat(key, "-charter"), r.charter));
         vm.serializeString(key, "gross5pct", _serialize(string.concat(key, "-gross"), r.gross));
@@ -191,13 +202,13 @@ contract ReplayFeesTest is Test {
                 rebalances: 0,
                 curator: address(0xC0),
                 pay: PayTerms({perfFeeBps: PERF_FEE_BPS, aumCapBase: 0, aumCapStep: 0}),
-                hodl: HodlBasket({amount0: e.hodl0, amount1: e.hodl1, shares: supply}),
                 fees0: e.fees0,
                 fees1: e.fees1
             }),
-            EpochClose({nav: nav, supply: supply, price: e.close, highWaterMark: records[i].highWaterMark})
+            tenures[i],
+            EpochClose({nav: nav, supply: supply, price: e.close})
         );
-        records[i].append(st);
+        records[i].append(tenures[i], st);
     }
 
     /// Mint shares worth `fee` at the close, sized as `ParLite.settle` sizes Charter's.
