@@ -38,6 +38,7 @@ What an LP is exposed to, with the bound on the demo mandate (`maxDeviation` 100
 - `script/01_Deposit.s.sol` makes the first deposit.
 - `script/03_Swap.s.sol` swaps through the router.
 - `script/testing/00_DeployV4.s.sol` deploys v4 to a local anvil.
+- `script/demo/DeployDemo.s.sol` and `script/demo/gallery.sh` deploy the labelled Unichain Sepolia demo and run the attack gallery as real transactions; see [deployments/README.md](deployments/README.md).
 
 ## Partner integrations
 
