@@ -99,3 +99,53 @@ Measured on the fork rehearsal. Unichain Sepolia's L1 data fee for this much cal
 | Total | 41 | 17,485,290 |
 
 At 0.0015 gwei, the Unichain Sepolia gas price on 2026-11-22, the total is 0.0000262 ETH, or 0.0000787 ETH with a 3x margin. The gallery also sends 3,000,000 gas' worth at 5x the current price (0.0000225 ETH at 0.0015 gwei, at least 0.00001 ETH) to the throwaway address. Fund the deployer with 0.0002 ETH or more. If the gallery has to roll into a fresh epoch, or you run it again, add about 3,100,000 gas for each run.
+
+## Sandbox factory
+
+`script/demo/DeploySandbox.s.sol` deploys the `SandboxFactory` and the `OpenProbe` (`script/demo/sandbox/`), then creates and launches one example sandbox that the deployer owns. It writes `<name>-sandbox.json` and leaves `<name>.json` alone. The name follows the same rule as the demo deployment: `fork-rehearsal` on an anvil fork, `unichain-sepolia` otherwise, or `DEMO_DEPLOYMENT`.
+
+The factory deploys Charter creation code with one hash only, so a browser must be able to rebuild that code. Both `--libraries` flags therefore pin Charter to the MandateLib and PositionLib that `unichain-sepolia.json` records. Without the flags forge picks the library addresses itself. Today it picks the same two, because DeployDemo deployed them through the CREATE2 deployer, but the flags do not depend on that. The script stops before it sends anything if:
+
+- the chain is not 1301,
+- either library has no code or is not linked into Charter's creation code, or
+- the linked creation code, with the live vault's constructor arguments and recorded salt, does not give the live Charter address `0x71BF2e19C16d7456857F8F6DC9ea241Bd3072A80`.
+
+A run without `--broadcast` checks all of this and writes no file. It needs no `CHARTER_ALLOW_MOCK_ORACLE`. Every sandbox binds a `SandboxOracle` that its own owner moves.
+
+Rehearse on a local fork, with anvil's first default account:
+
+```sh
+anvil --fork-url https://sepolia.unichain.org --chain-id 1301 --block-time 1 --port 8547 &
+
+export RPC_URL=http://127.0.0.1:8547
+export PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80  # anvil account 0
+
+forge script script/demo/DeploySandbox.s.sol --rpc-url "$RPC_URL" --private-key "$PRIVATE_KEY" --broadcast --slow \
+  --libraries src/libraries/MandateLib.sol:MandateLib:0x0aaDa893cAa9765AA51Ab8CC83b4C3A36d17a6B6 \
+  --libraries src/libraries/PositionLib.sol:PositionLib:0x4454314492B758a3a27218fff6E882aa93D5Bc96
+```
+
+Run on Unichain Sepolia:
+
+```sh
+export RPC_URL=https://sepolia.unichain.org
+export PRIVATE_KEY=0x...   # the deployer
+
+forge script script/demo/DeploySandbox.s.sol --rpc-url "$RPC_URL" --private-key "$PRIVATE_KEY" --broadcast --slow \
+  --libraries src/libraries/MandateLib.sol:MandateLib:0x0aaDa893cAa9765AA51Ab8CC83b4C3A36d17a6B6 \
+  --libraries src/libraries/PositionLib.sol:PositionLib:0x4454314492B758a3a27218fff6E882aa93D5Bc96
+```
+
+A `--libraries` build leaves linked artifacts in `out/`. Run a plain `forge build` afterwards, before `forge test` or anything that reads the artifacts.
+
+Measured on the fork rehearsal:
+
+| Transaction | Gas |
+| --- | --- |
+| Deploy SandboxFactory | 3,857,224 |
+| Deploy OpenProbe | 1,352,272 |
+| `create()` | 3,441,165 |
+| `launch()` | 5,741,660 |
+| Total | 14,392,321 |
+
+At 0.0015 gwei the total is 0.0000216 ETH. A visitor's own sandbox is the last two rows: about 9,200,000 gas, or 0.0000138 ETH.
