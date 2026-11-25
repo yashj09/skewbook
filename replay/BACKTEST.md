@@ -149,7 +149,7 @@ python3 -I replay/chart.py                     # writes replay/out/fees.svg
 ```
 751b74842360a93bf7ff961dfda66adfde92f1a68e6695a9b664cf2cfca8bc65  replay/out/epochs.json
 440006a622bc1a2f75b4c8060f75b4bd02ea36bf8d865421a53ec91c493908b3  replay/out/epochs.csv
-18359a8fab0294b8181ee1a9ff99a0ebe2d5b3d880c2c98353c2d92b9782fc55  replay/out/fees.json
+0b6cdd32724572cebdb4a69e00257ea08df206df56f70f96df7c835d5d83898e  replay/out/fees.json
 22c4c5fb70f224a3f1d04a5cc3d5c28d35fb1a1b21edace392e06baab11f2e66  replay/out/fees.svg
 ```
 
@@ -165,4 +165,4 @@ python3 -I replay/chart.py                     # writes replay/out/fees.svg
 | `test/replay/ReplayFees.t.sol` | Runs the epochs through `ParLite.settle` and `TrackRecordLib` with and without the escrow, the restated old Charter fee and the two baselines; writes `out/fees.json` |
 | `replay/chart.py` | Renders `out/fees.svg` |
 | `replay/out/epochs.json` | Per strategy and epoch: prices, HODL basket, holdings at close, fees, NAV, HODL value, re-centres and pool fees |
-| `replay/out/fees.json` | Per strategy: each scheme's fee per epoch and cumulative, supply after each epoch and LP-net minus HODL (`charter` net of clawback, `charterGross` before it, `charterPerEpoch`, `gross5pct`, `shareHwm`). `escrow`: per close, the fee value clawed back, the shares burned, the value released, the value still held and the relative mark. `charterNetByVestEpochs`: the week under terms of 1, 2, 3 and 7 epochs. Also Charter's ratio, ratio change, cumulative alpha, final relative mark (with and without the escrow) and non-negative epoch count, each epoch's alpha against its own opening basket (`perEpochAlpha`), and `counts`: epochs where the ratio fell or the vault was behind the week's HODL, and which schemes paid in them |
+| `replay/out/fees.json` | Per strategy: each scheme's fee per epoch and cumulative, supply after each epoch and LP-net minus HODL (`charter` net of clawback, `charterGross` before it, `charterPerEpoch`, `gross5pct`, `shareHwm`). `escrow`: per close, the fee value clawed back, the shares burned, the value released, the value still held and the relative mark. `charterNetByVestEpochs`: the week under terms of 1, 2, 3 and 7 epochs. Also Charter's ratio, ratio change, cumulative alpha, final relative mark (with and without the escrow) and positive-epoch count (`charterPositiveEpochs`), each epoch's alpha against its own opening basket (`perEpochAlpha`), and `counts`: epochs where the ratio fell or the vault was behind the week's HODL, and which schemes paid in them |

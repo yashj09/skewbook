@@ -42,7 +42,7 @@ contract AttackGalleryTest is CharterFixture {
 
     /// @dev A pump past the feed gate stops the deposit outright. A pump inside it lets the deposit through,
     /// and the in-kind slice leaves the pumper nothing to take.
-    function test_gallery_pumpThenDeposit_mintsNoExcessShares() public {
+    function test_gallery_pumpThenDeposit_revertsPastTheFeedGainsNothingWithin() public {
         uint256 aliceShares = _fundVault();
         uint256 aliceDepositValue = _quote(SEED, SEED);
         uint24 maxDeviation = charter.mandate().maxDeviation;

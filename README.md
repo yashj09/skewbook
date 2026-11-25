@@ -153,7 +153,7 @@ Each attack below has a Foundry test that runs against a live PoolManager, and a
 
 | Attack or property | Test | Rehearsal outcome |
 |---|---|---|
-| Push spot 150 ticks off the feed, then deposit | `test_gallery_pumpThenDeposit_mintsNoExcessShares` | a.2 reverted `OracleDeviation(spotTick: 150, referenceTick: 0, maxDeviation: 100)` |
+| Push spot 150 ticks off the feed, then deposit | `test_gallery_pumpThenDeposit_revertsPastTheFeedGainsNothingWithin` | a.2 reverted `OracleDeviation(spotTick: 150, referenceTick: 0, maxDeviation: 100)` |
 | Fat-finger swap leg: 40 token0 into a thin venue | `test_gallery_fatFingerSwapLeg_revertsMaxLoss` | c reverted `MaxLoss(valueIn: 40e18, valueOut: 28.51e18, maxLossBps: 50)`. The sane 0.1 token0 leg in step b succeeded. |
 | Pump spot, then rebalance in a later block | `test_gallery_pumpThenRebalance_revertsOracleDeviation` | d.2 reverted `OracleDeviation(spotTick: 150, referenceTick: 0, maxDeviation: 100)` |
 | Push spot 40 ticks and rebalance in the same transaction | `test_gallery_sameBlockPush_revertsIntraBlockMove` | e.1 reverted `IntraBlockMove(spotTick: 40, blockOpenTick: -1, intraBlockDelta: 20)`. The same rebalance with no push (e.2) succeeded. |
@@ -173,7 +173,9 @@ Further attacks are covered by tests only:
 
 ### Live on Unichain Sepolia
 
-Addresses and transaction links are added after the live run.
+Charter runs on Unichain Sepolia (chain 1301) at [`0x71BF2e19C16d7456857F8F6DC9ea241Bd3072A80`](https://sepolia.uniscan.xyz/address/0x71BF2e19C16d7456857F8F6DC9ea241Bd3072A80). The whole gallery above ran there as 22 real transactions on 2026-11-26: every attack was mined and failed with the expected error, and every legitimate step succeeded, including LP withdrawals while the curator was paused and while a looser mandate was pending. The table with a Uniscan link per transaction is [`deployments/unichain-sepolia-gallery.md`](deployments/unichain-sepolia-gallery.md), and every address is in [`deployments/unichain-sepolia.json`](deployments/unichain-sepolia.json).
+
+The demo uses two worthless demo tokens and a **demo-only MockOracle** whose price the deployer sets, because test tokens cannot follow a real feed. The deployer is owner, guardian and LP; the curator is a small contract (`DemoDesk`) only the deployer can call, so a push and a rebalance can share one transaction on a 1-second chain.
 
 ## Threat model
 
