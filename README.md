@@ -5,7 +5,7 @@ Charter is a Uniswap v4 hook for curated liquidity that pays the curator only fo
 ## Try Charter
 
 - [Live demo vault](https://charter-hook.vercel.app/vault). View the vault or connect a wallet to mint test tokens, deposit and withdraw.
-- [Personal sandbox](https://charter-hook.vercel.app/sandbox). Connect a wallet, set up a sandbox, then launch your own vault. Both transactions require Unichain Sepolia ETH for gas.
+- [Personal sandbox](https://charter-hook.vercel.app/sandbox). Connect a wallet, set up a sandbox, then launch your own vault. Both transactions require Unichain Sepolia ETH for gas. You can use an extension wallet or a temporary browser wallet that stays in the current tab.
 - [Backtest and transaction records](https://charter-hook.vercel.app/#evidence). Compare fee models and inspect the supporting evidence.
 
 ## The problem: managers get paid when LPs trail holding

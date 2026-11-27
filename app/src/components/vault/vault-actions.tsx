@@ -21,6 +21,7 @@ import {
 import { getConnection } from "wagmi/actions"
 
 import { TextLink } from "@/components/landing/primitives"
+import { BrowserWalletFunding } from "@/components/vault/browser-wallet-funding"
 import { Button } from "@/components/ui/button"
 import { charterAbi, mockErc20Abi } from "@/generated/abis"
 import { chain, txUrl } from "@/lib/chain"
@@ -279,6 +280,7 @@ export function VaultActions({
               Disconnect
             </Button>
           </div>
+          <BrowserWalletFunding />
           {chainId !== chain.id ? (
             <Button
               disabled={switchChain.isPending}

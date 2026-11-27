@@ -13,6 +13,7 @@ import {
 } from "wagmi"
 import { getConnection } from "wagmi/actions"
 
+import { BrowserWalletFunding } from "@/components/vault/browser-wallet-funding"
 import { Button } from "@/components/ui/button"
 import { TextLink } from "@/components/landing/primitives"
 import { VaultActions } from "@/components/vault/vault-actions"
@@ -154,7 +155,7 @@ export function PersonalSandbox() {
           Create your own sandbox
         </h2>
         <p className="max-w-[60ch] text-sm text-muted-foreground">
-          Set up test tokens, then launch a vault you own. Each step asks for a
+          Set up test tokens, then launch a vault you own. Each step sends a
           separate wallet confirmation and needs Unichain Sepolia ETH for gas.
         </p>
         {!address ? (
@@ -223,6 +224,7 @@ export function PersonalSandbox() {
             )}
           </div>
         )}
+        <BrowserWalletFunding />
         {pending && (
           <p role="status" className="text-sm">
             {pending}
