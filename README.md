@@ -2,6 +2,12 @@
 
 Charter is a Uniswap v4 hook for curated liquidity that pays the curator only for beating HODL. The hook opens its own pool and is the only LP in it. LPs deposit into the hook and receive ERC-6909 shares. A curator, a person or a bot, moves the hook's liquidity, and every move must pass an on-chain mandate that the LPs agreed to. The curator earns a performance fee only on new highs of NAV relative to the HODL basket that the vault held when their tenure began. Each fee waits in escrow, and the part whose gain the vault gives back in that time is burned. Every settled epoch goes into the curator's on-chain track record, and the vault's AUM cap grows only from that record. LPs can withdraw at any time, with no fee, and no role can stop them.
 
+## Try Charter
+
+- [Live demo vault](https://charter-hook.vercel.app/vault). View the vault or connect a wallet to mint test tokens, deposit and withdraw.
+- [Personal sandbox](https://charter-hook.vercel.app/sandbox). Connect a wallet, set up a sandbox, then launch your own vault. Both transactions require Unichain Sepolia ETH for gas.
+- [Backtest and transaction records](https://charter-hook.vercel.app/#evidence). Compare fee models and inspect the supporting evidence.
+
 ## The problem: managers get paid when LPs trail holding
 
 Liquidity managers are usually paid in one of two ways, and neither asks whether the LPs would have done better holding the two tokens.
@@ -16,8 +22,8 @@ Charter replaces both with one rule. The curator is paid a share of what the vau
 - The fee is `perfFeeBps x (r - mark) x hodlEnd`, where `r` is NAV over the value of the tenure's frozen HODL basket. Nothing is paid at or below HODL.
 - Each fee is escrowed for `vestEpochs` settlements and clawed back in proportion to the gain given back.
 - On a replayed week of real Unichain ETH/USDC swaps, Charter's fee net of clawback was 0.00 for all three model strategies. A 5% cut of gross fees paid 0.36, 11.93 and 2.65 per 1,000 USDC. That was a falling week. See [the caveats](#what-the-backtest-does-not-show).
-- `forge test` runs 216 tests in 28 suites, all passing, including a 4-invariant suite that withdraws every holder's whole balance after every random call.
-- The attack gallery ran as 22 real transactions on a local fork of Unichain Sepolia. Every attack reverted with the expected error, and every control transaction succeeded.
+- `forge test` runs 238 tests in 30 suites, all passing, including a 4-invariant suite that withdraws every holder's whole balance after every random call.
+- The attack gallery records 22 transactions on Unichain Sepolia. Every attack reverted with the expected error, and every control transaction succeeded.
 
 [DESIGN.md](DESIGN.md) is the full design reference.
 
@@ -255,7 +261,7 @@ Charter is one stateful contract and a set of libraries. Each library owns one k
 Verified at this commit:
 
 - `forge build --sizes` reports Charter at 22,048 bytes of runtime code, 2,528 bytes under the EIP-170 limit of 24,576. `MandateLib` is 9,582 bytes. `PositionLib` is 12,339 bytes in its build artifact. `--sizes` does not list it, because its bytecode carries a link placeholder for `MandateLib`.
-- `forge test` runs 216 tests in 28 suites, all passing. Six of them are the template's `EasyPosm` tests. The other 210 cover Charter, its libraries and the replay.
+- `forge test` runs 238 tests in 30 suites, all passing. Six of them are the template's `EasyPosm` tests. The other 232 cover Charter, its libraries and the replay.
 
 ## Partner integrations
 
