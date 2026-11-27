@@ -19,12 +19,10 @@ function Section({
     <section
       id={id}
       aria-labelledby={`${id}-title`}
-      className="flex scroll-mt-20 flex-col gap-8 py-14 md:py-20"
+      className="flex scroll-mt-28 flex-col gap-8 py-14 md:py-20"
     >
       <header className="flex max-w-3xl flex-col gap-3">
-        <p className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
-          {eyebrow}
-        </p>
+        <p className="text-sm font-medium text-muted-foreground">{eyebrow}</p>
         <h2
           id={`${id}-title`}
           className="text-2xl font-semibold tracking-tight text-balance md:text-3xl"

@@ -54,10 +54,10 @@ import {
 } from "@/lib/backtest"
 
 const chartConfig = {
-  lpMinusHodl: { label: "LP minus HODL", color: "var(--foreground)" },
+  lpMinusHodl: { label: "Vault vs. holding", color: "var(--foreground)" },
   gross5pct: { label: "5% of gross fees", color: "var(--chart-2)" },
   shareHwm: { label: "Share-price HWM fee", color: "var(--chart-3)" },
-  charter: { label: "Charter, net of clawback", color: "var(--chart-1)" },
+  charter: { label: "Charter fee kept", color: "var(--chart-1)" },
 } satisfies ChartConfig
 
 type SeriesKey = keyof typeof chartConfig
@@ -131,8 +131,8 @@ function StrategyCharts({ points }: { points: EpochPoint[] }) {
     <div className="flex flex-col gap-6">
       <figure className="flex flex-col gap-3">
         <PanelTitle
-          title="LP minus HODL"
-          note="What the LPs gained or lost against holding, before any curator fee. Below zero, they trail HODL."
+          title="Vault performance vs. holding"
+          note="Below zero, the vault trailed holding the same tokens, before manager fees."
         />
         <ChartContainer
           config={chartConfig}
@@ -294,8 +294,11 @@ function StrategyData({
 
 function BacktestChart() {
   return (
-    <Tabs defaultValue={strategyKeys[0]} className="gap-4">
-      <TabsList aria-label="Model strategy">
+    <Tabs defaultValue={strategyKeys[0]} className="min-w-0 gap-4">
+      <TabsList
+        aria-label="Model strategy"
+        className="max-w-full justify-start overflow-x-auto"
+      >
         {strategyKeys.map((key) => (
           <TabsTrigger key={key} value={key}>
             {strategyMeta[key].name}
@@ -315,13 +318,10 @@ function BacktestChart() {
                   </h3>
                 </CardTitle>
                 <CardDescription>
-                  The LPs ended the week{" "}
-                  {formatUsdc(Math.abs(totals.lpMinusHodl))} behind HODL. A 5%
-                  cut of gross fees paid {formatUsdc(totals.gross5pct)}, the
-                  share-price HWM fee {formatUsdc(totals.shareHwm)}, and
-                  Charter, net of clawback, {formatUsdc(totals.charterNet)}.
-                  USDC per {backtest.capitalUsdc.toLocaleString("en-US")} USDC
-                  deposited.
+                  The vault finished {formatUsdc(Math.abs(totals.lpMinusHodl))}{" "}
+                  USDC behind holding. The manager kept{" "}
+                  {formatUsdc(totals.charterNet)} USDC under Charter, per{" "}
+                  {backtest.capitalUsdc.toLocaleString("en-US")} USDC deposited.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">

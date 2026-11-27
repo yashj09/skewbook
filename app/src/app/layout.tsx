@@ -17,11 +17,11 @@ const fontMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Charter: curated liquidity that pays only for beating HODL",
+    default: "Charter | A Uniswap vault with performance-based fees",
     template: "%s | Charter",
   },
   description:
-    "Charter is a Uniswap v4 hook for curated liquidity that pays the curator only for beating HODL.",
+    "Charter is a Uniswap v4 vault that measures its manager against simply holding the tokens.",
 }
 
 export default function RootLayout({

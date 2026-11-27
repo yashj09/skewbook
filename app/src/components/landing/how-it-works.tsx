@@ -90,7 +90,7 @@ const GATES = [
 function HowItWorks() {
   return (
     <Section
-      id="how-it-works"
+      id="vault-rules"
       eyebrow="How it works"
       title="One hook holds the liquidity, the rules and the pay"
       lead="The hook opens its own pool and is the only LP in it. LPs deposit into the hook and receive ERC-6909 shares. Four roles act on a Charter vault."

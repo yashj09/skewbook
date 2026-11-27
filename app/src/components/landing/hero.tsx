@@ -1,109 +1,87 @@
+import { ArrowDownIcon } from "lucide-react"
 import Link from "next/link"
-import { ArrowRightIcon } from "lucide-react"
 
-import { TextLink } from "@/components/landing/primitives"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { backtest } from "@/generated/backtest"
 import { liveDeployment } from "@/generated/deployments"
-import { galleryRows } from "@/generated/gallery"
-import { formatUsdc, headlines } from "@/lib/backtest"
-import { FORGE_SUITES, FORGE_TESTS, GITHUB_URL } from "@/lib/site"
+import { formatUsdc, headline } from "@/lib/backtest"
 
-const reverted = galleryRows.filter((row) => row.status === "reverted").length
-const succeeded = galleryRows.length - reverted
-const grossCuts = headlines.map((row) => formatUsdc(row.gross5pct))
-const charterNet = formatUsdc(
-  Math.max(...headlines.map((row) => row.charterNet))
-)
-
-function Stat({
-  value,
-  label,
-  children,
-}: {
-  value: string
-  label: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="flex flex-col gap-2 border-t pt-5">
-      <dt className="text-sm font-medium">{label}</dt>
-      <dd className="flex flex-col gap-2">
-        <span className="text-4xl font-semibold tracking-tight tabular-nums">
-          {value}
-        </span>
-        <span className="text-sm leading-relaxed text-pretty text-muted-foreground">
-          {children}
-        </span>
-      </dd>
-    </div>
-  )
-}
+const example = headline("narrow")
+const capital = backtest.capitalUsdc.toLocaleString("en-US")
 
 function Hero() {
   return (
     <section
       aria-labelledby="hero-title"
-      className="flex flex-col gap-12 pt-14 pb-10 md:pt-24 md:pb-16"
+      className="grid items-center gap-9 py-12 sm:py-18 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:py-24"
     >
-      <div className="flex max-w-4xl flex-col items-start gap-6">
-        <Badge variant="outline">
-          Uniswap v4 hook, live on {liveDeployment.network}
-        </Badge>
+      <div className="flex flex-col items-start gap-5">
+        <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
+          Uniswap v4 demo on {liveDeployment.network}
+        </p>
         <h1
           id="hero-title"
-          className="text-4xl leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl md:text-6xl"
+          className="max-w-[14ch] text-[clamp(2.45rem,5.6vw,4.75rem)] leading-[1.02] font-semibold tracking-[-0.065em]"
         >
-          Curated liquidity that pays the curator only for beating HODL.
+          Your manager earns a fee for outperforming.
         </h1>
-        <p className="max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground">
-          Charter is a Uniswap v4 hook where every move the curator makes must
-          pass an on-chain mandate the LPs agreed to, the performance fee is
-          earned only on new highs over holding the two tokens, and LPs can
-          withdraw at any time, with no fee, and no role can stop them.
+        <p className="max-w-[43ch] text-base leading-relaxed text-muted-foreground sm:text-lg">
+          Charter manages two tokens for you in a Uniswap vault. The manager can
+          earn a fee only when the vault sets a new high against simply holding
+          those tokens.
         </p>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button asChild size="lg">
-            <Link href="/vault">
-              Open the live vault
-              <ArrowRightIcon data-icon="inline-end" />
-            </Link>
-          </Button>
-          <Button asChild size="lg" variant="outline">
-            <Link href="/sandbox">Try your own sandbox</Link>
-          </Button>
-          <Button asChild size="lg" variant="ghost">
-            <a href={GITHUB_URL} target="_blank" rel="noreferrer">
-              View the source
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button asChild size="lg" className="rounded-full px-5">
+            <a href="#evidence">
+              See the results <ArrowDownIcon aria-hidden="true" />
             </a>
+          </Button>
+          <Button
+            asChild
+            size="lg"
+            variant="outline"
+            className="rounded-full px-5"
+          >
+            <Link href="/vault">View live vault</Link>
           </Button>
         </div>
       </div>
 
-      <dl className="grid gap-8 sm:grid-cols-3">
-        <Stat
-          value={charterNet}
-          label={`Charter fee, net of clawback, per ${backtest.capitalUsdc.toLocaleString("en-US")} USDC`}
-        >
-          For all three model strategies on a replayed week of real Unichain
-          ETH/USDC swaps. A 5% cut of gross fees paid {grossCuts[0]},{" "}
-          {grossCuts[1]} and {grossCuts[2]}. That was a falling week; see{" "}
-          <TextLink href="#caveats">the caveats</TextLink>.
-        </Stat>
-        <Stat
-          value={String(galleryRows.length)}
-          label={`Real transactions on ${liveDeployment.network}`}
-        >
-          The attack gallery: {reverted} attacks were mined and failed with the
-          expected error, and {succeeded} legitimate steps succeeded, including
-          LP withdrawals while the curator was paused.
-        </Stat>
-        <Stat value={String(FORGE_TESTS)} label="Foundry tests, all passing">
-          In {FORGE_SUITES} suites, including a 4-invariant suite that withdraws
-          every holder&apos;s whole balance after every random call.
-        </Stat>
-      </dl>
+      <figure className="relative overflow-hidden rounded-[1.75rem] bg-[#dce2ff] p-5 text-[#1d2750] sm:p-8 dark:bg-[#252e52] dark:text-[#eef1ff]">
+        <figcaption className="mb-5">
+          <p className="text-xl font-semibold tracking-tight">
+            What would the manager earn?
+          </p>
+          <p className="mt-1 text-sm opacity-85">
+            One strategy from a 7-day replay, per {capital} USDC deposited
+          </p>
+        </figcaption>
+        <dl className="overflow-hidden rounded-2xl bg-[#f8f9ff] px-4 sm:px-5 dark:bg-[#161e39]">
+          <div className="flex items-center justify-between gap-3 border-b border-current/15 py-4">
+            <dt className="text-sm">Vault vs. holding</dt>
+            <dd className="shrink-0 text-right font-semibold tabular-nums">
+              {formatUsdc(Math.abs(example.lpMinusHodl))} USDC behind
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-b border-current/15 py-4">
+            <dt className="text-sm">Fee at 5% of trading fees</dt>
+            <dd className="shrink-0 text-right font-semibold tabular-nums">
+              {formatUsdc(example.gross5pct)} USDC
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-4">
+            <dt className="text-sm font-semibold">Charter fee kept</dt>
+            <dd className="shrink-0 text-right text-xl font-semibold tracking-tight tabular-nums sm:text-2xl">
+              {formatUsdc(example.charterNet)} USDC
+            </dd>
+          </div>
+        </dl>
+        <p className="mt-4 text-sm leading-relaxed">
+          The vault still lost value relative to holding. Charter took back the
+          manager&apos;s pending fee when the early gains faded.
+        </p>
+      </figure>
     </section>
   )
 }

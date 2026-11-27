@@ -1,22 +1,20 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 
-import { ComingSoon } from "@/components/coming-soon"
-import { TextLink } from "@/components/landing/primitives"
-import { liveDeployment } from "@/generated/deployments"
-import { addressUrl } from "@/lib/chain"
+import { VaultDashboard } from "@/components/vault/dashboard"
+import { liveVault } from "@/lib/vault"
 
 export const metadata: Metadata = { title: "Live vault" }
 
 export default function VaultPage() {
   return (
-    <ComingSoon
-      title="The live vault dashboard is coming soon"
-      description={`It will read the demo Charter on ${liveDeployment.network} with no wallet needed.`}
-    >
-      <p className="text-sm text-muted-foreground">
-        Until then, the vault is on{" "}
-        <TextLink href={addressUrl(liveDeployment.charter)}>Uniscan</TextLink>.
-      </p>
-    </ComingSoon>
+    <VaultDashboard vault={liveVault} actions>
+      <Link
+        href="/sandbox"
+        className="text-sm text-primary underline underline-offset-4"
+      >
+        View the example sandbox
+      </Link>
+    </VaultDashboard>
   )
 }
