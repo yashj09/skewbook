@@ -27,6 +27,18 @@ Charter replaces both with one rule. The curator is paid a share of what the vau
 
 [DESIGN.md](DESIGN.md) is the full design reference.
 
+## How Charter compares
+
+| Feature | Charm | Arrakis | Enzyme / dHEDGE | **Charter** |
+|---|---|---|---|---|
+| **Fee benchmark** | % of gross fees | % of gross fees | Share-price HWM | **HODL at the oracle** |
+| **Fee enforcement** | Vault logic | Vault logic | Fund contract | **On-chain in the hook** |
+| **Fee clawback** | None | None | None | **Escrowed, burned on give-back** |
+| **Withdrawal** | May be gated by manager | Timelocked | Redemption queue | **Never gated, no fee** |
+| **Mandate** | TWAP deviation only | Timelocked params | None on-chain | **Oracle gate, intra-block bound, width, budget, max-loss, idle skew, timelock** |
+| **Curator track record** | Off-chain | Off-chain | Off-chain | **On-chain per epoch** |
+| **AUM growth** | Manager decision | Manager decision | TVL-driven | **Earned from settled positive epochs** |
+
 ## How Charter works
 
 Four roles act on a Charter vault. The **curator** rebalances inside the mandate. The **owner** proposes mandate changes through a timelock and can lift a pause at once. The **guardian** can pause the curator, pull liquidity to idle, and change the mandate only to a stricter one. **Anyone** can deposit, withdraw and settle an ended epoch.
@@ -190,7 +202,7 @@ Further attacks are covered by tests only:
 
 Charter runs on Unichain Sepolia (chain 1301) at [`0x71BF2e19C16d7456857F8F6DC9ea241Bd3072A80`](https://sepolia.uniscan.xyz/address/0x71BF2e19C16d7456857F8F6DC9ea241Bd3072A80). The whole gallery above ran there as 22 real transactions on 2026-11-26: every attack was mined and failed with the expected error, and every legitimate step succeeded, including LP withdrawals while the curator was paused and while a looser mandate was pending. The table with a Uniscan link per transaction is [`deployments/unichain-sepolia-gallery.md`](deployments/unichain-sepolia-gallery.md), and every address is in [`deployments/unichain-sepolia.json`](deployments/unichain-sepolia.json).
 
-The demo uses two worthless demo tokens and a **demo-only MockOracle** whose price the deployer sets, because test tokens cannot follow a real feed. The deployer is owner, guardian and LP; the curator is a small contract (`DemoDesk`) only the deployer can call, so a push and a rebalance can share one transaction on a 1-second chain.
+The demo uses two worthless demo tokens and a **demo-only MockOracle** whose price the deployer sets, because test tokens cannot follow a real feed. The deployer is owner, guardian and LP; the curator is a small contract (`DemoDesk`) only the deployer can call, so a push and a rebalance can share one transaction on a 1-second chain. For production feeds, [`PythOracle`](src/oracles/PythOracle.sol) adapts Pyth pull prices (with decimal scaling, inversion, and configurable staleness) to `IPriceOracle` and is exercised against Pyth on Unichain Sepolia (`0x2880aB155794e7179c9eE2e38200202908C17B43`) in `test/fork/PythOracle.fork.t.sol`.
 
 ## Threat model
 
