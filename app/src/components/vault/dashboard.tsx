@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react"
 import { formatUnits } from "viem"
+
+import { TrackRecord } from "@/components/vault/track-record"
 import { useReadContracts } from "wagmi"
 
 import { VaultActions } from "@/components/vault/vault-actions"
@@ -120,6 +122,7 @@ export function VaultDashboard({
       {actions && (
         <VaultActions vault={vault} onConfirmed={() => void refetch()} />
       )}
+      <TrackRecord address={vault.address} />
       {children}
     </main>
   )
