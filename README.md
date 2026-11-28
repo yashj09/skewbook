@@ -44,6 +44,7 @@ The mandate is one `Mandate` value that holds every term LPs opted into. `Mandat
 | `rebalanceBudget` | At most N rebalances per epoch. | `Budget` |
 | `cooldown` | At least N seconds between rebalances. | `Cooldown` |
 | `maxLossBps` | The swap leg, on the mandate's own `venue` pool, returns at least `1 - maxLossBps` of its input's value at the oracle. | `MaxLoss` |
+| `maxSkewBps` | Post-rebalance idle inventory skew at the oracle stays within N bps of vault NAV (`0` disables). | `SkewExceeded` |
 | Epoch end | No rebalance after `endsAt` until someone settles the epoch. | `EpochOverdue` |
 
 The owner replaces the mandate only through `proposeMandate` and `executeMandate`, with a timelock that gives LPs time to leave. The guardian's `tighten` applies at once, but only if `MandateLib.tightens(current, next)` holds, and it cancels any pending proposal.
@@ -104,7 +105,15 @@ sequenceDiagram
     H->>PM: net both currencies into ERC-6909 claims
 ```
 
-While the unlock runs, a transient lock makes `deposit`, `withdraw`, `rebalance`, `settleEpoch`, `executeMandate`, `pullToIdle` and any swap on Charter's pool revert `Reentrancy`. `test/Reentrancy.t.sol` re-enters each one from a venue hook that holds every role.
+While the unlock runs, a transient lock makes `deposit`, `withdraw`, `rebalance`, `rebalanceWithIntent`, `settleEpoch`, `executeMandate`, `pullToIdle` and any swap on Charter's pool revert `Reentrancy`. `test/Reentrancy.t.sol` re-enters each one from a venue hook that holds every role.
+
+### Signed-intent rebalancing (EIP-712)
+
+The curator does not need to send rebalance transactions directly. `Charter.rebalanceWithIntent(intent, signature)` accepts an EIP-712 `RebalanceIntent(tickLower, tickUpper, zeroForOne, amountIn, nonce, deadline)` under the vault's domain (`name = "Charter"`, `version = "1"`, `chainId`, `address(this)`) so any keeper or relayer can submit it:
+
+- The signer is recovered with OpenZeppelin `ECDSA` and must match the active mandate's `curator` while `!curatorPaused`.
+- Sequential per-curator `nonces(curator)` prevent replay, and `invalidateNonce()` lets the curator cancel an unused signed order at any time (even while paused).
+- Intents expire past `deadline`, inherit `oracleMaxAge` and the external `venue` from the active mandate, and go through the exact same `PositionLib.check` and `PoolManager.unlock` path as direct `rebalance` calls (`test/SignedIntent.t.sol`).
 
 ### An epoch settles in one call
 

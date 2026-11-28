@@ -14,6 +14,17 @@ struct SwapLeg {
     uint128 amountIn;
 }
 
+/// @notice A curator-signed rebalance order executable by any relayer under the vault's EIP-712 domain.
+/// @dev Inherits `oracleMaxAge` and the external `venue` from the active mandate.
+struct RebalanceIntent {
+    int24 tickLower;
+    int24 tickUpper;
+    bool zeroForOne;
+    uint128 amountIn;
+    uint256 nonce;
+    uint48 deadline;
+}
+
 /// @notice Everything a caller can do to a Charter vault. Shares are ERC-6909 id `SHARES` on the hook itself.
 /// @dev Mandate-rule errors live in `MandateLib` (the feed gate's `OracleDeviation` among them), oracle errors
 /// in `OraclePriceLib`, the payment error in `PositionLib`.
@@ -21,6 +32,8 @@ interface ICharter {
     event Deposited(address indexed sender, address indexed receiver, uint256 shares, uint256 amount0, uint256 amount1);
     event Withdrawn(address indexed owner, address indexed receiver, uint256 shares, uint256 amount0, uint256 amount1);
     event Rebalanced(address indexed curator, int24 tickLower, int24 tickUpper, uint128 liquidity, SwapLeg swap);
+    event RebalancedWithIntent(address indexed curator, address indexed relayer, uint256 nonce);
+    event NonceInvalidated(address indexed curator, uint256 nonce);
     /// @param feeShares minted into escrow for `curator`
     /// @param burned escrowed shares clawed back, from any curator's tranches
     event EpochSettled(
@@ -51,6 +64,9 @@ interface ICharter {
     error NoPendingMandate();
     error TimelockActive(uint48 executableAt);
     error NotTightening();
+    error IntentExpired(uint48 deadline);
+    error InvalidSigner();
+    error InvalidNonce(uint256 provided, uint256 expected);
 
     // ---- LPs ----
 
@@ -83,6 +99,13 @@ interface ICharter {
     /// @dev One unlock: remove, swap, add as much as the balances allow, settle. Reverts with a `MandateLib`
     /// error unless every mandate rule holds.
     function rebalance(int24 tickLower, int24 tickUpper, SwapLeg calldata swap) external;
+
+    /// @notice Execute a curator-signed EIP-712 `RebalanceIntent` submitted by any relayer.
+    /// @dev Enforces expiry, sequential per-curator nonce, pause flag, and every mandate rule.
+    function rebalanceWithIntent(RebalanceIntent calldata intent, bytes calldata signature) external;
+
+    /// @notice Advance the calling curator's nonce by 1, invalidating any unused intent signed for it.
+    function invalidateNonce() external;
 
     // ---- Anyone ----
 
@@ -148,4 +171,7 @@ interface ICharter {
     /// @notice Fees held back for curators, oldest first: whose, from which epoch, when they vest, how many
     /// shares are left and the span of the ratio they paid for. At most `ParLite.MAX_VEST_EPOCHS`.
     function escrow() external view returns (Tranche[] memory);
+
+    function DOMAIN_SEPARATOR() external view returns (bytes32);
+    function nonces(address curator) external view returns (uint256);
 }
