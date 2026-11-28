@@ -303,21 +303,31 @@ def cmd_pull(args):
     with open(part, "r+") as f:  # drop anything written after the last saved state
         f.truncate(state["bytes"])
 
-    with open(part, "a") as f:
-        for i, (a, b) in enumerate(chunks(state["next"], end)):
-            logs = get_logs(rpc, a, b, pool_id)
-            logs = [l for l in logs if not l.get("removed")]
-            for l in logs:
-                if l["topics"][1].lower() != pool_id:
-                    sys.exit(f"RPC returned a log for another pool: {l}")
-            logs.sort(key=lambda l: (int(l["blockNumber"], 16), int(l["logIndex"], 16)))
-            f.write("".join(csv_row(l) for l in logs))
+    def fetch_sorted(c):
+        a, b = c
+        logs = [l for l in get_logs(rpc, a, b, pool_id) if not l.get("removed")]
+        for l in logs:
+            if l["topics"][1].lower() != pool_id:
+                sys.exit(f"RPC returned a log for another pool: {l}")
+        logs.sort(key=lambda l: (int(l["blockNumber"], 16), int(l["logIndex"], 16)))
+        return b, len(logs), "".join(csv_row(l) for l in logs)
+
+    todo = list(chunks(state["next"], end))
+    batch_size = max(1, args.workers * 4)
+    with open(part, "a") as f, concurrent.futures.ThreadPoolExecutor(args.workers) as pool:
+        for idx in range(0, len(todo), batch_size):
+            batch = todo[idx:idx + batch_size]
+            batch_count = 0
+            last_b = state["next"] - 1
+            for b, count, rows_text in pool.map(fetch_sorted, batch):
+                f.write(rows_text)
+                batch_count += count
+                last_b = b
             f.flush()
             os.fsync(f.fileno())
-            state.update(next=b + 1, bytes=f.tell(), rows=state["rows"] + len(logs))
+            state.update(next=last_b + 1, bytes=f.tell(), rows=state["rows"] + batch_count)
             _write_state(state_path, state)
-            if i % 50 == 0:
-                print(f"  {b}/{end} rows={state['rows']}", file=sys.stderr)
+            print(f"  {last_b}/{end} rows={state['rows']}", file=sys.stderr)
 
     with open(part, "rb") as f:
         raw = f.read()
@@ -381,6 +391,7 @@ def main():
     sub.choices["discover"].add_argument("--top", type=int, default=40)
     sub.choices["discover"].add_argument("--workers", type=int, default=4)
     sub.choices["pull"].add_argument("--pool", required=True, help="bytes32 pool id")
+    sub.choices["pull"].add_argument("--workers", type=int, default=4)
     args = p.parse_args()
     {"discover": cmd_discover, "pull": cmd_pull}[args.cmd](args)
 

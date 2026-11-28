@@ -3,9 +3,11 @@
 
 Usage: python3 -I replay/chart.py   (after backtest.py and the Foundry replay test)
 """
+import argparse
 import json
 import math
 import os
+from datetime import datetime, timezone
 from xml.sax.saxutils import escape
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -137,13 +139,28 @@ def panel(x0, name, strategy):
     return out
 
 
+def date_span(t0, t1):
+    d0 = datetime.fromtimestamp(t0, timezone.utc)
+    d1 = datetime.fromtimestamp(t1, timezone.utc)
+    if d0.month == d1.month:
+        return f"{d0.strftime('%b')} {d0.day}–{d1.day} {d1.year}"
+    return f"{d0.strftime('%b')} {d0.day}–{d1.strftime('%b')} {d1.day} {d1.year}"
+
+
 def main():
-    with open(os.path.join(OUT, "fees.json")) as f:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=OUT, help="directory containing epochs.json and fees.json")
+    ap.add_argument("--svg", default="fees.svg", help="output SVG filename inside --out")
+    args = ap.parse_args()
+    out_dir = args.out
+
+    with open(os.path.join(out_dir, "fees.json")) as f:
         fees = json.load(f)
-    with open(os.path.join(OUT, "epochs.json")) as f:
+    with open(os.path.join(out_dir, "epochs.json")) as f:
         epochs = json.load(f)
     src = epochs["source"]
     capital = fees["capitalUsdc"]
+    span = date_span(src["fromTimestamp"], src["toTimestamp"])
 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}" role="img" aria-labelledby="t d">',
@@ -154,7 +171,7 @@ def main():
         text(
             LEFT,
             82,
-            f"Real ETH/USDC 0.05% Uniswap v4 swaps on Unichain, Nov 10–17 2026: ETH {float(src['openPrice']):,.2f} → {float(src['closePrice']):,.2f} USDC. "
+            f"Real ETH/USDC 0.05% Uniswap v4 swaps on Unichain, {span}: ETH {float(src['openPrice']):,.2f} → {float(src['closePrice']):,.2f} USDC. "
             f"Cumulative USDC per {capital:,} USDC deposited, at each daily epoch close.",
             size=16,
             fill=INK_2,
@@ -180,7 +197,7 @@ def main():
     for n, line in enumerate(footer):
         parts.append(text(LEFT, H - 66 + 20 * n, line, size=13, fill=INK_2))
     parts.append("</svg>")
-    with open(os.path.join(OUT, "fees.svg"), "w") as f:
+    with open(os.path.join(out_dir, args.svg), "w") as f:
         f.write("\n".join(parts) + "\n")
 
 

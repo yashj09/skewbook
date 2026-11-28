@@ -21,8 +21,8 @@ Charter replaces both with one rule. The curator is paid a share of what the vau
 
 - The fee is `perfFeeBps x (r - mark) x hodlEnd`, where `r` is NAV over the value of the tenure's frozen HODL basket. Nothing is paid at or below HODL.
 - Each fee is escrowed for `vestEpochs` settlements and clawed back in proportion to the gain given back.
-- On a replayed week of real Unichain ETH/USDC swaps, Charter's fee net of clawback was 0.00 for all three model strategies. A 5% cut of gross fees paid 0.36, 11.93 and 2.65 per 1,000 USDC. That was a falling week. See [the caveats](#what-the-backtest-does-not-show).
-- `forge test` runs 238 tests in 30 suites, all passing, including a 4-invariant suite that withdraws every holder's whole balance after every random call.
+- Across two replayed weeks of real Unichain ETH/USDC swaps (a −12.4% falling week and a +5.7% rising week, 160,472 swaps total), Charter paid in 0 of 32 epochs where LPs trailed HODL and 0 of 25 epochs where the ratio fell — charging 0.00 in every losing strategy and 0.88 on rising wide passive (LP net +3.51 vs HODL, against a share-price HWM fee that took 10.33 and pushed LPs to −5.88). See [the caveats](#what-the-backtest-does-not-show).
+- `forge test` runs 266 local tests in 34 suites passing (plus 1 Pyth Unichain Sepolia fork test that skips offline and passes with `--fork-url`), including a 4-invariant suite that withdraws every holder's whole balance after every random call.
 - The attack gallery records 22 transactions on Unichain Sepolia. Every attack reverted with the expected error, and every control transaction succeeded.
 
 [DESIGN.md](DESIGN.md) is the full design reference.
@@ -146,9 +146,13 @@ flowchart TD
     I --> J
 ```
 
-## Evidence: a replayed week of real Unichain swaps
+## Evidence: two replayed weeks of real Unichain swaps
 
-`replay/` replays 76,802 `Swap` events of the hookless ETH/USDC 0.05% v4 pool on Unichain, 2026-11-10 19:55 to 11-17 19:55 UTC, through three model vaults. ETH fell from 2,042.56 to 1,789.71 USDC. `test/replay/ReplayFees.t.sol` runs the epochs through Charter's own `ParLite.settle` and `TrackRecordLib` and prices four fee schemes: 5% of gross fees, a 20% fee above a share-price high-water mark, and Charter's 20% fee with and without the clawback. [replay/BACKTEST.md](replay/BACKTEST.md) has the method, the assumptions and their bias.
+`replay/` replays two 7-day periods of `Swap` events from the hookless ETH/USDC 0.05% v4 pool on Unichain through three model vaults, then runs every epoch through Charter's own `ParLite.settle` and `TrackRecordLib` in `test/replay/ReplayFees.t.sol` across four fee schemes: 5% of gross fees, a 20% fee above a share-price high-water mark, and Charter's 20% fee with and without the clawback. [replay/BACKTEST.md](replay/BACKTEST.md) has the method, the assumptions and their bias.
+
+### Period 1: falling week (Nov 10–17, 2026)
+
+76,802 swaps, 2026-11-10 19:55 to 11-17 19:55 UTC; ETH fell from 2,042.56 to 1,789.71 USDC (−12.4%).
 
 ![Cumulative curator pay under each scheme against LP minus HODL](replay/out/fees.svg)
 
@@ -164,15 +168,33 @@ All figures are USDC per 1,000 USDC deposited.
 - On day 2, ETH fell and NAV per share fell for every vault. Wide and moderate still gained on HODL, and Charter paid them 0.14 and 1.06. The share-price HWM fee paid nothing that day, because NAV per share was below its day-1 peak.
 - Every Charter fee was paid at a ratio peak on day 1 or 2. Every vault fell below parity by day 4, and by then the clawback had burned every fee.
 
+### Period 2: rising week (Nov 21–28, 2026)
+
+83,670 swaps, 2026-11-21 06:32 to 11-28 06:32 UTC; ETH rose from 1,568.33 to 1,657.94 USDC (+5.7%, peaking at 1,734.27 on day 6).
+
+![Cumulative curator pay under each scheme against LP minus HODL — rising week](replay/out/rising/fees.svg)
+
+All figures are USDC per 1,000 USDC deposited.
+
+| Strategy | Gross fee income | LP − HODL, week | 5% of gross fees | Share-price HWM fee | Charter, net of clawback | Charter before clawback | Epochs the ratio fell |
+|---|---|---|---|---|---|---|---|
+| Wide passive, −33%/+49%, never rebalanced | 6.61 | +4.39 | 0.33 | 10.33 | 0.88 | 0.88 | 4 of 7 |
+| Narrow churn, ±1%, 86 re-centres | 217.83 | −46.72 | 10.89 | 1.22 | 0.00 | 0.00 | 5 of 7 |
+| Moderate curator, ±5%, 6 re-centres | 43.70 | −49.60 | 2.19 | 7.02 | 0.00 | 0.00 | 5 of 7 |
+
+- In the rising week, active re-centring underperformed HODL on narrow (−46.72) and moderate (−49.60). The share-price HWM still paid 1.22 and 7.02 across 3 behind-HODL epochs, and collected 10.33 on wide (across 3 behind-HODL epochs), turning wide's +4.39 outperformance over HODL into −5.88 net.
+- Charter paid 0.00 on narrow and moderate and 0.88 on wide (held in escrow at day 7, leaving LPs +3.51 ahead of HODL; early days 5–6 clawbacks burned the 0.42 day-4 payout before day 7 minted 0.88).
+- Combined across both weeks (160,472 swaps): Charter paid in 0 of 32 epochs behind HODL and 0 of 25 epochs where the ratio fell, while the share-price HWM paid in 6 of 32 and 5 of 25.
+
 ### What the backtest does not show
 
 These caveats are as [replay/BACKTEST.md](replay/BACKTEST.md) states them.
 
-- **It is one falling week.** One week, one pool, one direction (ETH −12.4%, one up day). The result for rising markets is unmeasured, beyond day 1. So is the cost of the escrow to a curator whose gains hold: in a rising week, a 7-epoch term would pay nothing until day 8. The week also does not show the share-price HWM paying while LPs trail HODL; on day 1 all three vaults were ahead of HODL.
-- **The clawback result depends on the vesting term.** It held in this week at a term of 3 epochs or more. With a 1-epoch term the curator keeps 0.16 (wide) and 0.84 (moderate); with 2 epochs, 0.07 and 0.53. A gain that holds for the whole term and is given back afterwards is not clawed back.
-- **The clawback returns the fee; it does not make the LPs whole.** All three vaults lost to HODL: 4.26, 64.72 and 9.81. The clawback only means the LPs paid nothing on top of that.
+- **Each period spans seven daily epochs.** Multi-week rallies longer than the vesting term are unmeasured: a gain held for 7 epochs vests on day 8 even if given back later.
+- **The clawback result depends on the vesting term.** In the falling week it burned all fees at a term of 3 epochs or more (with a 1-epoch term the curator kept 0.16 wide and 0.84 moderate; with 2 epochs, 0.07 and 0.53). In the rising week wide kept 0.88 under all tested terms (1, 2, 3, and 7 epochs).
+- **The clawback returns the fee; it does not make the LPs whole.** Every losing strategy (all three falling strategies plus rising narrow and moderate) still lost to HODL; the clawback only means LPs paid nothing on top of that loss.
 
-To rebuild every file in `replay/out/` from the committed swap CSV, run `./replay/reproduce.sh`.
+To rebuild every file in `replay/out/` and `replay/out/rising/` from the committed swap CSVs, run `./replay/reproduce.sh`.
 
 ## Attack gallery
 
@@ -281,8 +303,8 @@ Charter is one stateful contract and a set of libraries. Each library owns one k
 
 Verified at this commit:
 
-- `forge build --sizes` reports Charter at 22,048 bytes of runtime code, 2,528 bytes under the EIP-170 limit of 24,576. `MandateLib` is 9,582 bytes. `PositionLib` is 12,339 bytes in its build artifact. `--sizes` does not list it, because its bytecode carries a link placeholder for `MandateLib`.
-- `forge test` runs 238 tests in 30 suites, all passing. Six of them are the template's `EasyPosm` tests. The other 232 cover Charter, its libraries and the replay.
+- `forge build --sizes` reports Charter at 24,274 bytes of runtime code, 302 bytes under the EIP-170 limit of 24,576. `MandateLib` is 11,321 bytes and `PythOracle` is 2,789 bytes. `PositionLib` is 12,607 bytes in its build artifact (`--sizes` does not list it, because its bytecode carries a link placeholder for `MandateLib`).
+- `forge test` runs 267 tests in 34 suites: 266 local tests pass (6 are the template's `EasyPosm` tests, 260 cover Charter, its libraries, `PythOracle` unit tests, and both replayed weeks), and 1 Pyth Unichain Sepolia fork test skips offline unless run with `--fork-url`.
 
 ## Partner integrations
 

@@ -266,8 +266,8 @@ def price_str(sp):
     return fmt_units(cents, 2)
 
 
-def read_swaps():
-    with open(DATA, newline="") as f:
+def read_swaps(data_path):
+    with open(data_path, newline="") as f:
         for row in csv.DictReader(f):
             yield (
                 int(row["block_timestamp"]),
@@ -282,19 +282,22 @@ def read_swaps():
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--data", default=DATA, help="path to swap CSV (paired with .meta.json)")
     ap.add_argument("--capital", type=int, default=DEFAULT_CAPITAL_USDC, help="starting capital in whole USDC")
     ap.add_argument("--out", default=DEFAULT_OUT)
     args = ap.parse_args()
     capital = args.capital
+    data_path = args.data
+    meta_path = data_path[:-len(".csv")] + ".meta.json"
 
-    with open(META) as f:
+    with open(meta_path) as f:
         meta = json.load(f)
-    with open(DATA, "rb") as f:
+    with open(data_path, "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
     assert sha == meta["csvSha256"], "CSV does not match its .meta.json"
     t0 = meta["fromTimestamp"]
 
-    swaps = read_swaps()
+    swaps = read_swaps(data_path)
     first = next(swaps)
     sp, tick = first[3], first[5]
     open1 = capital * USDC // 2
@@ -369,7 +372,7 @@ def main():
 
     result = {
         "source": {
-            "csv": os.path.basename(DATA),
+            "csv": os.path.basename(data_path),
             "csvSha256": sha,
             "poolId": meta["poolId"],
             "fromTimestamp": t0,
