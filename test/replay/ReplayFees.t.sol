@@ -36,6 +36,8 @@ contract ReplayFeesTest is Test {
 
     string internal constant IN = "replay/out/epochs.json";
     string internal constant OUT = "replay/out/fees.json";
+    string internal constant RISING_IN = "replay/out/rising/epochs.json";
+    string internal constant RISING_OUT = "replay/out/rising/fees.json";
     uint256 internal constant WAD = 1e18;
     /// What `CharterFixture` and the deploy script set; the share-price HWM uses the same rate.
     uint16 internal constant PERF_FEE_BPS = 2000;
@@ -137,15 +139,23 @@ contract ReplayFeesTest is Test {
 
     function setUp() public {
         feed = new MockOracle(uint160(1 << 96));
-        json = vm.readFile(IN);
-        open0 = vm.parseJsonUint(json, ".open0");
-        open1 = vm.parseJsonUint(json, ".open1");
-        seed = ShareMath.seedShares(open0, open1);
     }
 
     function test_replay_feeSchemes() public {
+        _run(IN, OUT, "fees");
+    }
+
+    function test_replay_risingWeek() public {
+        _run(RISING_IN, RISING_OUT, "rising-fees");
+    }
+
+    function _run(string memory inPath, string memory outPath, string memory root) internal {
+        json = vm.readFile(inPath);
+        open0 = vm.parseJsonUint(json, ".open0");
+        open1 = vm.parseJsonUint(json, ".open1");
+        seed = ShareMath.seedShares(open0, open1);
+
         uint256 strategies = vm.parseJsonUint(json, ".strategyCount");
-        string memory root = "fees";
         string[] memory names = new string[](strategies);
         vm.serializeUint(root, "perfFeeBps", PERF_FEE_BPS);
         vm.serializeUint(root, "grossFeeBps", GROSS_FEE_BPS);
@@ -157,7 +167,7 @@ contract ReplayFeesTest is Test {
         }
         vm.serializeUint(root, "vestEpochs", VEST_EPOCHS);
         body = vm.serializeString(root, "order", names);
-        vm.writeFile(OUT, string.concat(body, "\n"));
+        vm.writeFile(outPath, string.concat(body, "\n"));
     }
 
     function _replay(uint256 i, string memory name) internal returns (string memory) {

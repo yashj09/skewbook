@@ -9,6 +9,7 @@ import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 
 import {OraclePrice} from "./OraclePrice.sol";
 import {EpochClose, EpochState, ParLite, PayTerms, Settlement, Tenure, Tranche} from "./ParLite.sol";
+import {Holdings} from "./ShareMath.sol";
 import {Valuation} from "./Valuation.sol";
 
 /// @notice The one external pool the rebalance swap leg may trade on. Same pair as the Charter pool.
@@ -43,6 +44,8 @@ struct Mandate {
     int24 maxWidth;
     /// Swap leg: value out may fall short of value in, both at the oracle, by at most this.
     uint16 maxLossBps;
+    /// Post-rebalance idle inventory: |v0 - v1| at the oracle may not exceed this fraction of NAV; 0 disables.
+    uint16 maxSkewBps;
     /// Seconds. Oracle reads older than this revert everything except `withdraw`.
     uint32 oracleMaxAge;
     SwapVenue venue;
@@ -84,6 +87,7 @@ library MandateLib {
     error MisalignedRange(int24 tickLower, int24 tickUpper);
     error SwapLegNotAllowed();
     error MaxLoss(uint256 valueIn, uint256 valueOut, uint16 maxLossBps);
+    error SkewExceeded(uint256 value0, uint256 value1, uint16 maxSkewBps);
 
     /// @notice Reverts `InvalidMandate` unless `m` is internally consistent for a pool with `tickSpacing`.
     /// @dev Runs on every write of a mandate: the constructor's, the owner's and the guardian's. A zero
@@ -97,7 +101,7 @@ library MandateLib {
             && m.pay.vestEpochs <= ParLite.MAX_VEST_EPOCHS && m.pay.settlementGrace > 0
             && m.pay.settlementGrace <= ParLite.MAX_SETTLEMENT_GRACE && m.epochLength > 0 && m.rebalanceBudget >= 1
             && m.oracleMaxAge > 0 && m.minWidth > 0 && m.minWidth <= m.maxWidth && m.minWidth % tickSpacing == 0
-            && m.maxWidth % tickSpacing == 0 && m.maxLossBps <= 10_000
+            && m.maxWidth % tickSpacing == 0 && m.maxLossBps <= 10_000 && m.maxSkewBps <= 10_000
             && (m.venue.tickSpacing == 0 || _isLegalPool(m.venue));
         if (!valid) revert InvalidMandate();
     }
@@ -124,6 +128,7 @@ library MandateLib {
         to.minWidth = m.minWidth;
         to.maxWidth = m.maxWidth;
         to.maxLossBps = m.maxLossBps;
+        to.maxSkewBps = m.maxSkewBps;
         to.oracleMaxAge = m.oracleMaxAge;
         to.venue = m.venue;
     }
@@ -134,6 +139,8 @@ library MandateLib {
     /// The venue may only stay as it is or become swapless: any other venue is a different counterparty.
     /// A longer `vestEpochs` holds the curator's pay at risk for longer, so it is the stricter one. A shorter
     /// `settlementGrace` leaves the curator less room to pick the closing price, so it is the stricter one.
+    /// `maxSkewBps == 0` disables the idle skew cap, so enabling a cap from 0 tightens and returning to 0
+    /// loosens.
     /// `oracleMaxAge` is fixed: deposits and settlement read the feed too, so a shorter age than the feed's
     /// heartbeat would let the guardian stop them, not just the curator.
     function tightens(Mandate memory current, Mandate memory next) public pure returns (bool) {
@@ -145,7 +152,9 @@ library MandateLib {
             && next.rebalanceBudget <= current.rebalanceBudget && next.cooldown >= current.cooldown
             && next.maxDeviation <= current.maxDeviation && next.intraBlockDelta <= current.intraBlockDelta
             && next.minWidth >= current.minWidth && next.maxWidth <= current.maxWidth
-            && next.maxLossBps <= current.maxLossBps && next.oracleMaxAge == current.oracleMaxAge;
+            && next.maxLossBps <= current.maxLossBps
+            && (current.maxSkewBps == 0 || (next.maxSkewBps != 0 && next.maxSkewBps <= current.maxSkewBps))
+            && next.oracleMaxAge == current.oracleMaxAge;
     }
 
     function _sameVenue(SwapVenue memory a, SwapVenue memory b) private pure returns (bool) {
@@ -181,7 +190,6 @@ library MandateLib {
         }
         // Before the trade: a swapless venue's key names a pool that can never exist.
         if (s.swapAmountIn > 0 && m.venue.tickSpacing == 0) revert SwapLegNotAllowed();
-        // Stretch (skew cap on idle inventory) would be a post-trade check next to checkSwapLeg.
     }
 
     /// @notice Reverts `OracleDeviation` unless `spotTick` is within `maxDeviation` ticks of `referenceTick`.
@@ -212,6 +220,21 @@ library MandateLib {
         // Rounding the floor up makes the bound strict to the wei, and mulDiv keeps it overflow-free.
         if (valueOut < FullMath.mulDivRoundingUp(valueIn, 10_000 - m.maxLossBps, 10_000)) {
             revert MaxLoss(valueIn, valueOut, m.maxLossBps);
+        }
+    }
+
+    /// @notice The post-trade gate on idle inventory. Reverts `SkewExceeded` when |value0 - value1| of idle
+    /// claims at the oracle exceeds `maxSkewBps` of vault NAV; 0 disables it.
+    /// @dev Measured against total NAV rather than idle value alone because `LiquidityAmounts` leaves
+    /// rounding dust on whichever side did not bind, which would otherwise show 100% idle skew.
+    function checkSkew(uint16 maxSkewBps, Holdings memory h, OraclePrice price) public pure {
+        if (maxSkewBps == 0) return;
+        uint256 v0 = Valuation.quote(h.idle0, 0, price);
+        uint256 v1 = h.idle1;
+        uint256 nav = Valuation.nav(h, price);
+        uint256 diff = v0 > v1 ? v0 - v1 : v1 - v0;
+        if (diff > FullMath.mulDiv(nav, maxSkewBps, 10_000)) {
+            revert SkewExceeded(v0, v1, maxSkewBps);
         }
     }
 

@@ -303,6 +303,7 @@ contract SandboxFactoryTest is BaseTest {
         assertEq(agreed.minWidth, 120);
         assertEq(agreed.maxWidth, 12_000);
         assertEq(agreed.maxLossBps, 50);
+        assertEq(agreed.maxSkewBps, 0);
         assertEq(agreed.oracleMaxAge, 60);
         assertEq(agreed.venue.fee, 500);
         assertEq(agreed.venue.tickSpacing, 10);

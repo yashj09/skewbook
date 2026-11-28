@@ -176,6 +176,7 @@ contract SandboxFactory {
             minWidth: 120,
             maxWidth: 12_000,
             maxLossBps: 50,
+            maxSkewBps: 0,
             oracleMaxAge: 60,
             venue: SwapVenue({fee: VENUE_FEE, tickSpacing: VENUE_TICK_SPACING, hooks: IHooks(address(0))})
         });

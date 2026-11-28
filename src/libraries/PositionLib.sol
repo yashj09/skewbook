@@ -171,6 +171,8 @@ library PositionLib {
         if (liquidity > 0) _modify(manager, key, range, epoch, int256(uint256(liquidity)));
         _settleClaims(manager, key.currency0);
         _settleClaims(manager, key.currency1);
+        uint16 maxSkewBps = m.maxSkewBps;
+        if (maxSkewBps > 0) MandateLib.checkSkew(maxSkewBps, holdings(manager, key, range), r.price);
     }
 
     /// @dev The deposit's unlock body. First the price gate: pool spot within `maxDeviation` of the feed, on

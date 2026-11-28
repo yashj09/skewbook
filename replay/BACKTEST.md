@@ -1,4 +1,4 @@
-# Fee-scheme backtest on a real Unichain week
+# Fee-scheme backtest on two real Unichain weeks
 
 This backtest replays one real week of swaps through three model vaults. It then prices what the curator would earn under four fee schemes:
 
@@ -11,7 +11,7 @@ This backtest replays one real week of swaps through three model vaults. It then
 
 ![Cumulative curator pay under each scheme against LP minus HODL](out/fees.svg)
 
-Data: 76,802 `Swap` events of the hookless ETH/USDC 0.05% v4 pool on Unichain, 2026-11-10 19:55 to 11-17 19:55 UTC (see [README.md](README.md)). ETH went from 2,042.56 to 1,789.71 USDC (−12.4%). Day 1 was the only day ETH closed higher. All figures are in USDC per 1,000 USDC deposited.
+Period 1 (falling week): 76,802 `Swap` events of the hookless ETH/USDC 0.05% v4 pool on Unichain, 2026-11-10 19:55 to 11-17 19:55 UTC (see [README.md](README.md)). ETH went from 2,042.56 to 1,789.71 USDC (−12.4%). Day 1 was the only day ETH closed higher. Period 2 (rising week): 83,670 `Swap` events of the same pool, 2026-11-21 06:32 to 11-28 06:32 UTC, where ETH rose from 1,568.33 to 1,657.94 USDC (+5.7%). All figures are in USDC per 1,000 USDC deposited.
 
 ## Headline numbers
 
@@ -53,10 +53,10 @@ These findings include the ones that cut against the pitch.
 2. **Charter never paid in an epoch where the vault was behind the week's HODL or where its ratio fell.** That is 0 of 14 and 0 of 11 epochs across the three strategies. On all 21 epochs, the test asserts four things, with and without the escrow: no fee at or below the mark the epoch closed against, no fee behind the week's HODL, a fee of at most 20% of alpha, and never a burn and a mint in the same settlement.
 3. **The relative mark pays for beating HODL in a falling market.** On day 2, ETH fell and the week's basket went from 1,008.10 to 993.06. NAV per share fell for every vault. Wide's ratio still rose from 1.00035 to 1.00100, and moderate's from 1.0026 to 1.0074. Charter paid 0.14 and 1.06 on that gain. The old fee paid nothing, because NAV per share was below its day-1 mark.
 4. **The clawback followed the give-back day by day.** Wide's ratio fell on day 3 from 1.00100 to 1.00057, below its mark. That gave back part of the day-2 gain, and the clawback burned 0.06 of the 0.14 fee, 40% of it. On day 4 the ratio fell to 0.9954, below parity, and the rest went: 0.16, both tranches. Moderate's day-3 fall from 1.0074 to 1.0026 burned 0.74 of the 1.06 day-2 fee (70%), and day 4 at 0.9991 burned the remaining 0.84. Narrow's ratio fell below parity on day 2, which burned its 0.02 day-1 fee. Each burn lowered the mark to the ratio it left, so the curator is not asked to re-earn a gain whose fee is gone. After day 4 every mark is back at parity.
-5. **Fault 1 is fixed in this week, but only because the reversal came inside the term.** Every fee in the week was paid on day 1 or 2, at a peak of the ratio, and every vault was below parity two days later. A 7-epoch term held every fee through that. A gain that holds for the whole term and is given back afterwards is not clawed back. And one falling week cannot show what the escrow costs a curator in a rising market, where good fees wait 7 days before they are paid.
+5. **Fault 1 is fixed in this week, but only because the reversal came inside the term.** Every fee in the falling week was paid on day 1 or 2, at a peak of the ratio, and every vault was below parity two days later. A 7-epoch term held every fee through that. A gain that holds for the whole term and is given back afterwards is not clawed back. (See the [rising week](#second-period-rising-week-nov-2128-2026) below for an example where a day-7 payout remains in escrow at week's end.)
 6. **The clawback returns the fee; it does not make the LPs whole.** All three vaults lost to HODL: 4.26, 64.72 and 9.81. The clawback only means the LPs paid nothing on top of that. Without it, moderate's LPs would end 11.28 behind HODL, after paying 1.58 for a gain they did not keep.
 7. **Charter now pays less than either baseline for every strategy.** Net of clawback it paid nothing, against 0.36, 11.93 and 2.65 for 5% of gross and 1.69, 1.64 and 2.14 for the share-price HWM. Before the clawback it paid 0.21, 0.02 and 1.58.
-8. **In this week the share-price HWM paid only on day 1, for market gains.** That was the only up day. After day 1, NAV per share stayed below the peak, so the HWM paid nothing more. This week does *not* show the HWM paying while LPs trail HODL; on day 1 all three vaults were ahead of HODL. The claim that a share-price HWM pays in a rising market while LPs trail HODL is tested here on one day only. One falling week cannot settle it.
+8. **In the falling week the share-price HWM paid only on day 1, for market gains.** That was the only up day. After day 1, NAV per share stayed below the peak, so the HWM paid nothing more. That single week did not test whether a share-price HWM pays while LPs trail HODL. The rising week below tests that claim directly and finds 6 behind-HODL epochs where the HWM paid (turning wide passive's +4.39 gain vs HODL into −5.88 net).
 9. **The pool is thin, so results depend on size.** A 1,000 USDC narrow vault takes 5.7% of the pool's week of fees (4,201.72 USDC on 76,801 swaps). At 100,000 USDC it would take 84%, which makes "the vault doesn't move the price" untenable. The headline therefore uses 1,000 USDC (see [Size](#size)).
 
 ## Vesting term
@@ -111,7 +111,7 @@ Narrow's only fee was clawed back at the first settlement after it, so every ter
 | Fee shares still in escrow at the week's end count as kept. | None were left at the end of this week under any term, so it moves no number here. In general it flatters the curator: a fee still in escrow can still be burned. |
 | No LP joins or leaves during the week. | A clawback refunds whoever holds shares when it lands, so with flows it would not return the fee to exactly the LPs who paid it. The LP-net figures assume the same LPs all week. |
 | One curator runs each vault all week, so Charter has one tenure and one basket. | A curator change would start a new tenure at parity and drop the earlier tenure's loss. The replay does not exercise that. |
-| One week, one pool, one direction (ETH −12.4%, one up day). | The result for rising markets is unmeasured, beyond day 1. So is the cost of the escrow to a curator whose gains hold: in a rising week, a 7-epoch term would pay nothing until day 8. |
+| Two weeks, one pool (−12.4% falling and +5.7% rising). | Both weeks test opposing directions over 7 days each. Longer multi-week rallies where a curator's edge holds past 7 days are unmeasured; in a sustained outperformance, a 7-epoch term defers vesting until day 8. |
 
 ## Size
 
@@ -134,22 +134,48 @@ Between 100 and 1,000 USDC, fee income per unit of capital barely changes for wi
 - **Old schemes.** The restated old Charter fee, the two baselines and the vault's NAV series match the `fees.json` committed at 7dd456f to the unit. Charter before clawback matches the Charter series committed at 14cb3e3 to the unit: fees, cumulative pay, supply, LP net and final mark.
 - **Clawback bookkeeping.** At every close, each Charter fee paid so far is held, released or clawed back, and the three add up to what was paid. The test asserts the escrow never holds more than `ParLite.MAX_VEST_EPOCHS` tranches.
 
+## Second period: rising week (Nov 21–28, 2026)
+
+Replaying the second week (83,670 swaps, 2026-11-21 06:32 to 11-28 06:32 UTC; ETH `1,568.33 -> 1,657.94 USDC`, +5.7%, peaking at 1,734.27 on day 6) tests the rising-market half of the design:
+
+![Cumulative curator pay under each scheme against LP minus HODL — rising week](out/rising/fees.svg)
+
+| Strategy | Gross fee income | LP − HODL, week | 5% of gross | Share-price HWM | Charter, net of clawback | Charter, before clawback | Epochs ratio fell |
+|---|---|---|---|---|---|---|---|
+| Wide passive, −33%/+49%, 0 re-centres | 6.61 | +4.39 | 0.33 | 10.33 | 0.88 | 0.88 | 4 of 7 |
+| Narrow churn, ±1%, 86 re-centres | 217.83 | −46.72 | 10.89 | 1.22 | 0.00 | 0.00 | 5 of 7 |
+| Moderate curator, ±5%, 6 re-centres | 43.70 | −49.60 | 2.19 | 7.02 | 0.00 | 0.00 | 5 of 7 |
+
+- **Share-price HWM over-charges in a rising market even when LPs lag HODL.** On wide passive, ETH's surge on days 1–2 and day 6 let the share-price HWM collect 5.44, 3.43, and 1.46 (`10.33` total) across 3 behind-HODL epochs, leaving LPs `−5.88` net vs HODL despite `+4.39` pre-fee outperformance. On narrow and moderate, re-centring into the rally lost 46.72 and 49.60 against HODL; share-price HWM still charged `1.22` (1 behind-HODL epoch) and `7.02` (2 behind-HODL epochs), pushing moderate LPs to `−56.28` vs HODL.
+- **Charter paid 0 in every lagging strategy and traced wide passive's relative edge.** Wide earned `0.42` on day 4's pullback (`ratio 1.00204`), burned `0.11` on day 5 and the remaining `0.31` on day 6 as ETH rallied (`ratio 0.99851`), then earned `0.88` on day 7 when ETH returned to `1,657.94` (`ratio 1.00427`, net LP − HODL `+3.51`, held in escrow at day 7). Because early over-payments on days 5–6 were clawed back before day 7, both net and gross settle at `0.88` across 1, 2, 3, and 7-epoch terms.
+- **Combined across both weeks (160,472 swaps, 42 vault-epochs):** Charter paid in **0 of 32** epochs behind week HODL and **0 of 25** epochs where the ratio fell; the share-price HWM paid in **6 of 32** behind-HODL epochs and **5 of 25** ratio-fell epochs.
+
 ## Reproduce
 
 Run these commands from the repo root. You need Python 3.9 or later with the standard library only, and Foundry.
 
 ```sh
-python3 -I replay/backtest.py                  # writes replay/out/epochs.json and epochs.csv
-forge test --match-path 'test/replay/*'        # reads epochs.json, writes replay/out/fees.json
-python3 -I replay/chart.py                     # writes replay/out/fees.svg
+python3 -I replay/backtest.py                                                        # falling week -> replay/out/
+python3 -I replay/backtest.py --data replay/data/3258f413-64494400-65099200.csv --out replay/out/rising
+forge test --match-path 'test/replay/*'                                              # reads both epochs.json, writes fees.json
+python3 -I replay/chart.py                                                           # falling week SVG -> replay/out/fees.svg
+python3 -I replay/chart.py --out replay/out/rising                                   # rising week SVG  -> replay/out/rising/fees.svg
 ```
 
-`replay/reproduce.sh` runs all three commands and prints the SHA-256 of each output. Both runs regenerated every file in `replay/out/`. The second compiled from scratch into empty build directories (`FOUNDRY_OUT` and `FOUNDRY_CACHE_PATH` set to new paths). The two runs gave the same hashes:
+`replay/reproduce.sh` runs both periods end to end and prints the SHA-256 of every generated output:
 
 ```
 751b74842360a93bf7ff961dfda66adfde92f1a68e6695a9b664cf2cfca8bc65  replay/out/epochs.json
 440006a622bc1a2f75b4c8060f75b4bd02ea36bf8d865421a53ec91c493908b3  replay/out/epochs.csv
 0b6cdd32724572cebdb4a69e00257ea08df206df56f70f96df7c835d5d83898e  replay/out/fees.json
+22c4c5fb70f224a3f1d04a5cc3d5c28d35fb1a1b21edace392e06baab11f2e66  replay/out/fees.svg
+5cce7803f09c5a1c761bc0b1ff65ed6d7ffbb74dea33777b630c40fd6068970c  replay/out/rising/epochs.json
+a1857a1360f1708984ad25b4273274ce8d274b7e52726584da28f31894e3b9f4  replay/out/rising/epochs.csv
+a60427fa212c3f4314d11d838100624a041bbe628380e0c27f835faa1baf0813  replay/out/rising/fees.json
+73a6f7d15ee4e1e920f0066eb350d1a62a63ec9bb4858415e1a4b557cb56a3ed  replay/out/rising/fees.svg
+```
+
+Keep everything inside `replay/out/` only if you want exact checksum matches (lines for the falling week remain unchanged from baseline):
 22c4c5fb70f224a3f1d04a5cc3d5c28d35fb1a1b21edace392e06baab11f2e66  replay/out/fees.svg
 ```
 
@@ -164,5 +190,6 @@ python3 -I replay/chart.py                     # writes replay/out/fees.svg
 | `replay/backtest.py` | The vault model; writes `out/epochs.json` and `out/epochs.csv` |
 | `test/replay/ReplayFees.t.sol` | Runs the epochs through `ParLite.settle` and `TrackRecordLib` with and without the escrow, the restated old Charter fee and the two baselines; writes `out/fees.json` |
 | `replay/chart.py` | Renders `out/fees.svg` |
-| `replay/out/epochs.json` | Per strategy and epoch: prices, HODL basket, holdings at close, fees, NAV, HODL value, re-centres and pool fees |
-| `replay/out/fees.json` | Per strategy: each scheme's fee per epoch and cumulative, supply after each epoch and LP-net minus HODL (`charter` net of clawback, `charterGross` before it, `charterPerEpoch`, `gross5pct`, `shareHwm`). `escrow`: per close, the fee value clawed back, the shares burned, the value released, the value still held and the relative mark. `charterNetByVestEpochs`: the week under terms of 1, 2, 3 and 7 epochs. Also Charter's ratio, ratio change, cumulative alpha, final relative mark (with and without the escrow) and positive-epoch count (`charterPositiveEpochs`), each epoch's alpha against its own opening basket (`perEpochAlpha`), and `counts`: epochs where the ratio fell or the vault was behind the week's HODL, and which schemes paid in them |
+| `replay/out/epochs.json` | Falling-week (Nov 10–17) per-strategy and per-epoch breakdown: prices, HODL basket, holdings at close, fees, NAV, HODL value, re-centres and pool fees |
+| `replay/out/fees.json` | Falling-week fee simulation output: per scheme pay, escrow state, vesting-term breakdown, ratios, alpha, and `counts` |
+| `replay/out/rising/epochs.json`, `epochs.csv`, `fees.json`, `fees.svg` | Same outputs for the rising-week period (Nov 21–28, 83,670 swaps, ETH +5.7%) |

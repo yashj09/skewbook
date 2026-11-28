@@ -2,6 +2,8 @@
 pragma solidity ^0.8.26;
 
 import {ERC6909} from "@uniswap/v4-core/src/ERC6909.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
 import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {IUnlockCallback} from "@uniswap/v4-core/src/interfaces/callback/IUnlockCallback.sol";
@@ -15,7 +17,7 @@ import {PoolId, PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 
-import {ICharter, SwapLeg} from "./interfaces/ICharter.sol";
+import {ICharter, RebalanceIntent, SwapLeg} from "./interfaces/ICharter.sol";
 import {IPriceOracle} from "./interfaces/IPriceOracle.sol";
 import {Mandate, MandateLib} from "./libraries/MandateLib.sol";
 import {OraclePrice, OraclePriceLib} from "./libraries/OraclePrice.sol";
@@ -77,6 +79,13 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     /// @notice The shortest `Bindings.timelock`: LPs always get at least this long to leave before a
     /// proposed mandate applies. A demo deployment may use it; a real one should give days.
     uint32 public constant MIN_TIMELOCK = 60;
+    bytes32 private constant _EIP712_DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 private constant _EIP712_NAME_HASH = keccak256("Charter");
+    bytes32 private constant _EIP712_VERSION_HASH = keccak256("1");
+    bytes32 public constant REBALANCE_INTENT_TYPEHASH = keccak256(
+        "RebalanceIntent(int24 tickLower,int24 tickUpper,bool zeroForOne,uint128 amountIn,uint256 nonce,uint48 deadline)"
+    );
 
     struct Pending {
         Mandate mandate;
@@ -94,6 +103,8 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     uint24 public immutable fee;
     int24 public immutable tickSpacing;
     PoolId public immutable poolId;
+    uint256 private immutable _cachedChainId;
+    bytes32 private immutable _cachedDomainSeparator;
 
     Mandate internal _mandate;
     Pending internal _pending;
@@ -110,6 +121,7 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
     /// @dev The running epoch's curator's. One curator runs at a time, so one tenure is live.
     Tenure internal _tenure;
     mapping(address curator => TrackRecord) internal _records;
+    mapping(address curator => uint256) private _curatorNonces;
     /// @dev Fees held for curators, oldest first, at most `ParLite.MAX_VEST_EPOCHS`. Their shares are this
     /// contract's own balance, inside `totalShares`.
     Tranche[] internal _escrow;
@@ -189,6 +201,8 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         int24 tick = manager.initialize(key, OraclePriceLib.read(b.oracle, initialMandate.oracleMaxAge).sqrtPriceX96());
         _trail = TickTrail.seed(tick, uint48(block.number));
         _range = _initialRange(tick, initialMandate.maxWidth, b.tickSpacing);
+        _cachedChainId = block.chainid;
+        _cachedDomainSeparator = _buildDomainSeparator();
     }
 
     /// @dev The widest range the mandate allows, around the opening tick: until the curator's first
@@ -343,6 +357,42 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
 
     /// @inheritdoc ICharter
     function rebalance(int24 tickLower, int24 tickUpper, SwapLeg calldata swap) external onlyCurator nonReentrant {
+        _rebalance(msg.sender, tickLower, tickUpper, swap);
+    }
+
+    /// @inheritdoc ICharter
+    function rebalanceWithIntent(RebalanceIntent calldata intent, bytes calldata signature) external nonReentrant {
+        if (block.timestamp > intent.deadline) revert IntentExpired(intent.deadline);
+        bytes32 structHash = keccak256(
+            abi.encode(
+                REBALANCE_INTENT_TYPEHASH,
+                intent.tickLower,
+                intent.tickUpper,
+                intent.zeroForOne,
+                intent.amountIn,
+                intent.nonce,
+                intent.deadline
+            )
+        );
+        address signer = ECDSA.recover(MessageHashUtils.toTypedDataHash(DOMAIN_SEPARATOR(), structHash), signature);
+        if (signer != _mandate.curator) revert InvalidSigner();
+        if (curatorPaused) revert CuratorIsPaused();
+        uint256 currentNonce = _curatorNonces[signer];
+        if (intent.nonce != currentNonce) revert InvalidNonce(intent.nonce, currentNonce);
+        _curatorNonces[signer] = currentNonce + 1;
+        _rebalance(signer, intent.tickLower, intent.tickUpper, SwapLeg(intent.zeroForOne, intent.amountIn));
+        emit RebalancedWithIntent(signer, msg.sender, intent.nonce);
+    }
+
+    /// @inheritdoc ICharter
+    /// @dev Allowed even while paused so a curator can revoke stale off-chain signatures before unpause.
+    function invalidateNonce() external {
+        if (msg.sender != _mandate.curator) revert NotCurator();
+        uint256 invalidated = _curatorNonces[msg.sender]++;
+        emit NonceInvalidated(msg.sender, invalidated);
+    }
+
+    function _rebalance(address curator_, int24 tickLower, int24 tickUpper, SwapLeg memory swap) private {
         Rebalance memory r = Rebalance({
             tickLower: tickLower,
             tickUpper: tickUpper,
@@ -354,7 +404,7 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
         _epoch.rebalances++;
         _lastRebalanceAt = uint48(block.timestamp);
         uint128 liquidity = abi.decode(_unlock(abi.encode(Op.Rebalance, r)), (uint128));
-        emit Rebalanced(msg.sender, tickLower, tickUpper, liquidity, swap);
+        emit Rebalanced(curator_, tickLower, tickUpper, liquidity, swap);
     }
 
     // ---------------------------------------------------------------- anyone
@@ -505,6 +555,20 @@ contract Charter is ICharter, ERC6909, IUnlockCallback {
 
     function escrow() external view returns (Tranche[] memory) {
         return _escrow;
+    }
+
+    function DOMAIN_SEPARATOR() public view returns (bytes32) {
+        return block.chainid == _cachedChainId ? _cachedDomainSeparator : _buildDomainSeparator();
+    }
+
+    function nonces(address curator) external view returns (uint256) {
+        return _curatorNonces[curator];
+    }
+
+    function _buildDomainSeparator() private view returns (bytes32) {
+        return keccak256(
+            abi.encode(_EIP712_DOMAIN_TYPEHASH, _EIP712_NAME_HASH, _EIP712_VERSION_HASH, block.chainid, address(this))
+        );
     }
 
     // ---------------------------------------------------------------- single writers

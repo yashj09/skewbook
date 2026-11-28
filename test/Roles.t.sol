@@ -202,6 +202,7 @@ contract RolesTest is CharterFixture {
             minWidth: 180,
             maxWidth: 6_000,
             maxLossBps: 40,
+            maxSkewBps: 5_000,
             oracleMaxAge: 2 hours,
             venue: SwapVenue({fee: 3000, tickSpacing: 60, hooks: IHooks(address(0))})
         });
@@ -225,6 +226,7 @@ contract RolesTest is CharterFixture {
         tighter.minWidth = 240;
         tighter.maxWidth = 5_400;
         tighter.maxLossBps = 30;
+        tighter.maxSkewBps = 4_000;
         tighter.venue = SwapVenue({fee: 0, tickSpacing: 0, hooks: IHooks(address(0))});
         vm.prank(guardian);
         charter.tighten(tighter);

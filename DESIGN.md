@@ -212,8 +212,8 @@ A fee is not the curator's until the gain it paid for has lasted `vestEpochs` se
 
   | Library | Runtime code hash, addresses zeroed |
   |---|---|
-  | `MandateLib` | `0x67bd9446e13928e506022aa2830ac586b130600c3c6639ae45258fa08dba5230` |
-  | `PositionLib` | `0x39938cda906306e8e515e21cc0c7ee198d6c6189457b085028dac96ae53ee0c6` |
+  | `MandateLib` | `0x788c65e7242543458a45a15ca35cf6e05ea9acdf6221345ab1f662de2d8e2055` |
+  | `PositionLib` | `0x3582f7a9241ea4a2ef9d365d1485c446b26919c27ddbb676f591a5192f5bd9a8` |
 
   That is solc 0.8.30, optimizer at 200 runs, `evm_version = cancun`, `bytecode_hash = "none"`, as `foundry.toml` sets. `test/LibraryCode.t.sol` finds the two libraries in Charter's code, normalizes them and asserts these hashes (and that `MandateLib`'s equals the compiled artifact's); `cast keccak` over the artifact's `deployedBytecode` with its link placeholders zeroed gives the same two. A library or compiler change changes them, and the test then fails until this table is updated. The price of linking is gas: every liquidity move is a DELEGATECALL with its arguments encoded, a few thousand gas per deposit, withdraw or rebalance.
 - We accept an extra zero-delta `modifyLiquidity` in `deposit` and `withdraw` in exchange for cutting slices after fees are idle claims, with no fee-splitting arithmetic.
