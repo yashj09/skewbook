@@ -90,6 +90,7 @@ abstract contract CharterFixture is BaseTest {
             minWidth: 120,
             maxWidth: 12_000,
             maxLossBps: 50,
+            maxSkewBps: 0,
             oracleMaxAge: 1 hours,
             venue: SwapVenue({fee: 500, tickSpacing: 10, hooks: IHooks(address(0))})
         });

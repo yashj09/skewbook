@@ -13,9 +13,9 @@ import {CharterFixture} from "./utils/CharterFixture.sol";
 /// them (`forge test --mt test_linkedLibraries -vv` prints them).
 contract LibraryCodeTest is CharterFixture {
     bytes32 internal constant MANDATE_LIB_CODE_HASH =
-        0x67bd9446e13928e506022aa2830ac586b130600c3c6639ae45258fa08dba5230;
+        0x788c65e7242543458a45a15ca35cf6e05ea9acdf6221345ab1f662de2d8e2055;
     bytes32 internal constant POSITION_LIB_CODE_HASH =
-        0x39938cda906306e8e515e21cc0c7ee198d6c6189457b085028dac96ae53ee0c6;
+        0x3582f7a9241ea4a2ef9d365d1485c446b26919c27ddbb676f591a5192f5bd9a8;
 
     function test_linkedLibraries_matchThePublishedCodeHashes() public {
         address[] memory libs = _linkedLibraries(address(charter).code);

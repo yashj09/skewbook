@@ -10,13 +10,14 @@ import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {Mandate, MandateLib, RebalanceSnapshot, SwapVenue} from "../../src/libraries/MandateLib.sol";
 import {OraclePrice, OraclePriceLib} from "../../src/libraries/OraclePrice.sol";
 import {ParLite, PayTerms} from "../../src/libraries/ParLite.sol";
+import {Holdings} from "../../src/libraries/ShareMath.sol";
 import {MockOracle} from "../../src/oracles/MockOracle.sol";
 
 contract MandateLibUnitTest is Test {
     int24 internal constant SPACING = 60;
     uint48 internal constant NOW = 1_700_000_000;
     /// The number of `Mandate` fields `tightens` orders (curator, epochLength, oracleMaxAge and venue excluded).
-    uint256 internal constant ORDERED_FIELDS = 12;
+    uint256 internal constant ORDERED_FIELDS = 13;
 
     // ---------------------------------------------------------------- fixtures
 
@@ -34,6 +35,7 @@ contract MandateLibUnitTest is Test {
             minWidth: 120,
             maxWidth: 12_000,
             maxLossBps: 50,
+            maxSkewBps: 5_000,
             oracleMaxAge: 1 hours,
             venue: SwapVenue({fee: 500, tickSpacing: 10, hooks: IHooks(address(0))})
         });
@@ -78,6 +80,15 @@ contract MandateLibUnitTest is Test {
         MandateLib.checkSwapLeg(m, price, zeroForOne, amountIn, amountOut);
     }
 
+    function checkSkew(uint16 maxSkewBps, uint256 idle0, uint256 idle1, uint128 liquidity, uint160 sqrtPriceX96)
+        external
+    {
+        MockOracle feed = new MockOracle(sqrtPriceX96);
+        OraclePrice price = OraclePriceLib.read(feed, 1 hours);
+        Holdings memory h = Holdings({idle0: idle0, idle1: idle1, liquidity: liquidity, tickLower: -600, tickUpper: 600});
+        MandateLib.checkSkew(maxSkewBps, h, price);
+    }
+
     // ---------------------------------------------------------------- validate
 
     function test_validate_acceptsTheDefaultAndItsLimits() public view {
@@ -86,6 +97,9 @@ contract MandateLibUnitTest is Test {
         Mandate memory m = _mandate();
         m.pay.perfFeeBps = 10_000;
         m.maxLossBps = 10_000;
+        m.maxSkewBps = 10_000;
+        this.validate(m);
+        m.maxSkewBps = 0;
         m.minWidth = m.maxWidth;
         m.rebalanceBudget = 1;
         m.oracleMaxAge = 1;
@@ -165,6 +179,10 @@ contract MandateLibUnitTest is Test {
         _expectInvalid(m, "a loss bound over 100%");
 
         m = _mandate();
+        m.maxSkewBps = 10_001;
+        _expectInvalid(m, "a skew cap over 100%");
+
+        m = _mandate();
         m.venue.tickSpacing = -10;
         _expectInvalid(m, "a negative venue spacing");
 
@@ -230,7 +248,18 @@ contract MandateLibUnitTest is Test {
             next = _move(next, field, true);
         }
         next = _move(next, 0, false);
-        assertFalse(MandateLib.tightens(_mandate(), next), "eleven tightenings do not buy one loosening");
+        assertFalse(MandateLib.tightens(_mandate(), next), "twelve tightenings do not buy one loosening");
+    }
+
+    function test_tightens_skewZeroMeansUncapped() public pure {
+        Mandate memory uncapped = _mandate();
+        uncapped.maxSkewBps = 0;
+        Mandate memory capped = _mandate();
+        capped.maxSkewBps = 5_000;
+
+        assertTrue(MandateLib.tightens(uncapped, uncapped), "disabled stays disabled");
+        assertTrue(MandateLib.tightens(uncapped, capped), "enabling a skew cap tightens");
+        assertFalse(MandateLib.tightens(capped, uncapped), "disabling a skew cap loosens");
     }
 
     function test_tightens_rejectsAnyChangeToTheFixedFields() public pure {
@@ -288,6 +317,7 @@ contract MandateLibUnitTest is Test {
         else if (field == 9) m.minWidth = m.minWidth - d * SPACING;
         else if (field == 10) m.pay.vestEpochs = stricter ? m.pay.vestEpochs + 1 : m.pay.vestEpochs - 1;
         else if (field == 11) m.pay.settlementGrace = stricter ? m.pay.settlementGrace - 1 : m.pay.settlementGrace + 1;
+        else if (field == 12) m.maxSkewBps = uint16(int16(m.maxSkewBps) + d);
         return m;
     }
 
@@ -527,5 +557,25 @@ contract MandateLibUnitTest is Test {
         m.venue = SwapVenue({fee: 0, tickSpacing: 0, hooks: IHooks(address(0))});
         vm.expectRevert(MandateLib.SwapLegNotAllowed.selector);
         this.checkSwap(m, FOUR_TO_ONE, true, 1e18, 4e18);
+    }
+
+    // ---------------------------------------------------------------- checkSkew
+
+    function test_checkSkew_disabledWhenZero() public {
+        this.checkSkew(0, 100e18, 0, 0, FOUR_TO_ONE);
+    }
+
+    function test_checkSkew_passesUpToBoundAndRevertsPast() public {
+        // idle0 = 1e18 (4e18 at FOUR_TO_ONE), idle1 = 1e18 -> nav = 5e18, diff = 3e18 (6000 bps).
+        this.checkSkew(6_000, 1e18, 1e18, 0, FOUR_TO_ONE);
+
+        vm.expectRevert(abi.encodeWithSelector(MandateLib.SkewExceeded.selector, 4e18, 1e18, uint16(5_999)));
+        this.checkSkew(5_999, 1e18, 1e18, 0, FOUR_TO_ONE);
+    }
+
+    function test_checkSkew_handlesZeroIdleAndBalancesAgainstNav() public {
+        this.checkSkew(1, 0, 0, 0, FOUR_TO_ONE);
+        // Position adds NAV so 1e18 of dust idle1 stays under 500 bps of NAV.
+        this.checkSkew(500, 0, 1e18, 1_000e18, FOUR_TO_ONE);
     }
 }
