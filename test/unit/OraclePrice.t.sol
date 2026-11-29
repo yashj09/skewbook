@@ -58,7 +58,7 @@ contract OraclePriceUnitTest is Test {
 
     function test_read_feedOneSecondPastMaxAgeReverts() public {
         feed.freeze();
-        uint48 updatedAt = uint48(block.timestamp);
+        (, uint48 updatedAt) = feed.latestPrice();
         vm.warp(block.timestamp + MAX_AGE + 1);
         vm.expectRevert(abi.encodeWithSelector(OraclePriceLib.StaleOracle.selector, updatedAt, MAX_AGE));
         this.read(feed, MAX_AGE);
