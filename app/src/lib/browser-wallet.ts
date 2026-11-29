@@ -4,9 +4,9 @@ import { createConnector } from "wagmi"
 
 import { chain, RPC_URL } from "@/lib/chain"
 
-export const browserWalletId = "charter-browser-wallet"
-const keyName = "charter.testnet-wallet"
-const connectionKey = "charter.testnet-wallet.connected"
+export const browserWalletId = "skewbook-browser-wallet"
+const keyName = "skewbook.testnet-wallet"
+const connectionKey = "skewbook.testnet-wallet.connected"
 
 export const browserWallet = createConnector((config) => {
   function getAccount(create = false) {
@@ -28,7 +28,7 @@ export const browserWallet = createConnector((config) => {
     }) {
       const account = getAccount(true)
       if (!account)
-        throw new Error("Open Charter in a browser to create a test wallet.")
+        throw new Error("Open SkewBook in a browser to create a test wallet.")
       sessionStorage.setItem(connectionKey, "true")
       return {
         accounts: (parameters?.withCapabilities
@@ -71,7 +71,7 @@ export const browserWallet = createConnector((config) => {
           if (method === "eth_accounts") return [account.address]
           if (method !== "eth_sendTransaction") {
             throw new Error(
-              "This browser wallet only supports Charter test transactions."
+              "This browser wallet only supports SkewBook test transactions."
             )
           }
           const transaction = params?.[0]

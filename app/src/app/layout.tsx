@@ -2,8 +2,6 @@ import type { Metadata } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
 
 import "./globals.css"
-import { SiteFooter } from "@/components/site-footer"
-import { SiteHeader } from "@/components/site-header"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Web3Provider } from "@/components/web3-provider"
 import { cn } from "@/lib/utils"
@@ -17,11 +15,11 @@ const fontMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Charter | A Uniswap vault with performance-based fees",
-    template: "%s | Charter",
+    default: "SkewBook | Self-Rebalancing Curated Market Making on Uniswap v4",
+    template: "%s | SkewBook",
   },
   description:
-    "Charter is a Uniswap v4 vault that measures its manager against simply holding the tokens.",
+    "Avellaneda–Stoikov curated market-making hook on Uniswap v4 with Pyth pricing and Unichain Flashblock volatility.",
 }
 
 export default function RootLayout({
@@ -42,15 +40,7 @@ export default function RootLayout({
       <body>
         <ThemeProvider>
           <Web3Provider>
-            <a
-              href="#content"
-              className="sr-only rounded-md bg-background px-3 py-2 text-sm focus-visible:not-sr-only focus-visible:fixed focus-visible:top-3 focus-visible:left-3 focus-visible:z-50 focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              Skip to content
-            </a>
-            <SiteHeader />
             <div id="content">{children}</div>
-            <SiteFooter />
           </Web3Provider>
         </ThemeProvider>
       </body>

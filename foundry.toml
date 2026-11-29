@@ -4,10 +4,10 @@ evm_version = "cancun"
 ffi = true
 fs_permissions = [{access = "read-write", path = ".forge-snapshots/"}, {access = "read-write", path = "replay/out/"}, {access = "read-write", path = "deployments/"}]
 libs = ["lib"]
-# Charter is one contract by design; without the optimizer it will not fit EIP-170 once the stubs are filled.
+# SkewBook enforces strict EIP-170 runtime size limits.
 optimizer = true
 optimizer_runs = 200
-ignored_error_codes = ["license", "code-size", "init-code-size", "transient-storage"]
+ignored_error_codes = ["license", "init-code-size", "transient-storage"]
 out = "out"
 solc_version = "0.8.30"
 src = "src"
