@@ -2,6 +2,7 @@
 pragma solidity ^0.8.26;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {TransientSlot} from "@openzeppelin/contracts/utils/TransientSlot.sol";
@@ -64,9 +65,22 @@ contract SkewBook is BaseHook, ReentrancyGuardTransient, IUnlockCallback, ISkewB
 
     bytes32 private constant _SWAP_AMOUNTS_SLOT = keccak256("skewbook.transient.swapAmounts");
     bytes32 private constant _SWAP_METRICS_SLOT = keccak256("skewbook.transient.swapMetrics");
+    bytes32 public constant CURVE_PARAMS_TYPEHASH = keccak256(
+        "CurveParams(uint32 gammaBps,uint16 baseSpreadBps,uint16 kappaBps,int16 targetSkewBps,uint16 maxShiftBps,uint16 maxSwapFractionBps)"
+    );
+    bytes32 public constant TUNE_INTENT_TYPEHASH = keccak256(
+        "TuneIntent(CurveParams params,uint256 nonce,uint256 deadline)CurveParams(uint32 gammaBps,uint16 baseSpreadBps,uint16 kappaBps,int16 targetSkewBps,uint16 maxShiftBps,uint16 maxSwapFractionBps)"
+    );
+
+    bytes32 private constant _EIP712_DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 private constant _NAME_HASH = keccak256("SkewBook");
+    bytes32 private constant _VERSION_HASH = keccak256("1");
 
     IPriceOracle public immutable oracle;
     uint16 public immutable maxStepTicks;
+    uint256 private immutable _cachedChainId;
+    bytes32 private immutable _cachedDomainSeparator;
 
     address public admin;
     address public curator;
@@ -81,6 +95,7 @@ contract SkewBook is BaseHook, ReentrancyGuardTransient, IUnlockCallback, ISkewB
     uint256 public reserve1;
     uint256 private _totalSupply;
     mapping(address => uint256) private _balanceOf;
+    mapping(address => mapping(uint256 => bool)) private _usedNonces;
 
     CuratorMandate private _mandate;
     MandateProposal private _pendingProposal;
@@ -100,6 +115,8 @@ contract SkewBook is BaseHook, ReentrancyGuardTransient, IUnlockCallback, ISkewB
 
         oracle = cfg.oracle;
         maxStepTicks = cfg.maxStepTicks;
+        _cachedChainId = block.chainid;
+        _cachedDomainSeparator = _buildDomainSeparator();
         admin = cfg.admin;
         curator = cfg.curator;
         guardian = cfg.guardian;
@@ -218,6 +235,37 @@ contract SkewBook is BaseHook, ReentrancyGuardTransient, IUnlockCallback, ISkewB
     /// @notice Update active Avellaneda-Stoikov quoting parameters strictly within the approved CuratorMandate.
     function tune(CurveParams calldata nextParams) external onlyCuratorOrAdmin {
         _applyTune(msg.sender, nextParams, false);
+    }
+
+    /// @notice Gaslessly execute a curator- or admin-signed EIP-712 parameter tune intent.
+    function tuneWithIntent(TuneIntent calldata intent, bytes calldata signature) external {
+        if (block.timestamp > intent.deadline) revert ExpiredIntent(intent.deadline);
+        bytes32 paramsHash = keccak256(
+            abi.encode(
+                CURVE_PARAMS_TYPEHASH,
+                intent.params.gammaBps,
+                intent.params.baseSpreadBps,
+                intent.params.kappaBps,
+                intent.params.targetSkewBps,
+                intent.params.maxShiftBps,
+                intent.params.maxSwapFractionBps
+            )
+        );
+        bytes32 digest = _hashTypedDataV4(keccak256(abi.encode(TUNE_INTENT_TYPEHASH, paramsHash, intent.nonce, intent.deadline)));
+        (address signer, ECDSA.RecoverError err,) = ECDSA.tryRecoverCalldata(digest, signature);
+        if (err != ECDSA.RecoverError.NoError || (signer != curator && signer != admin)) {
+            revert InvalidSignature();
+        }
+        if (_usedNonces[signer][intent.nonce]) revert InvalidNonce(intent.nonce);
+        _usedNonces[signer][intent.nonce] = true;
+        _applyTune(signer, intent.params, true);
+    }
+
+    /// @notice Cancel an unused EIP-712 intent nonce before relay.
+    function invalidateNonce(uint256 nonce) external onlyCuratorOrAdmin {
+        if (_usedNonces[msg.sender][nonce]) revert InvalidNonce(nonce);
+        _usedNonces[msg.sender][nonce] = true;
+        emit NonceInvalidated(msg.sender, nonce);
     }
 
     /// @notice Propose a new CuratorMandate subject to `MANDATE_TIMELOCK` (or instant when strictly tightening).
@@ -374,6 +422,26 @@ contract SkewBook is BaseHook, ReentrancyGuardTransient, IUnlockCallback, ISkewB
 
     function pendingProposal() external view returns (MandateProposal memory) {
         return _pendingProposal;
+    }
+
+    function isNonceUsed(address signer, uint256 nonce) external view returns (bool) {
+        return _usedNonces[signer][nonce];
+    }
+
+    function DOMAIN_SEPARATOR() external view returns (bytes32) {
+        return _domainSeparatorV4();
+    }
+
+    function _domainSeparatorV4() private view returns (bytes32) {
+        return block.chainid == _cachedChainId ? _cachedDomainSeparator : _buildDomainSeparator();
+    }
+
+    function _buildDomainSeparator() private view returns (bytes32) {
+        return keccak256(abi.encode(_EIP712_DOMAIN_TYPEHASH, _NAME_HASH, _VERSION_HASH, block.chainid, address(this)));
+    }
+
+    function _hashTypedDataV4(bytes32 structHash) private view returns (bytes32) {
+        return keccak256(abi.encodePacked("\x19\x01", _domainSeparatorV4(), structHash));
     }
 
     function _beforeInitialize(address, PoolKey calldata key, uint160 sqrtPriceX96)

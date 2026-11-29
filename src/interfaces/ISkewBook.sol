@@ -126,6 +126,10 @@ interface ISkewBook {
 
     function tune(CurveParams calldata nextParams) external;
 
+    function tuneWithIntent(TuneIntent calldata intent, bytes calldata signature) external;
+
+    function invalidateNonce(uint256 nonce) external;
+
     function proposeMandate(CuratorMandate calldata nextMandate) external;
 
     function executeMandate() external;
@@ -160,4 +164,8 @@ interface ISkewBook {
     function volState() external view returns (VolState memory);
 
     function pendingProposal() external view returns (MandateProposal memory);
+
+    function isNonceUsed(address signer, uint256 nonce) external view returns (bool);
+
+    function DOMAIN_SEPARATOR() external view returns (bytes32);
 }

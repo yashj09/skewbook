@@ -6,7 +6,7 @@ fs_permissions = [{access = "read-write", path = ".forge-snapshots/"}, {access =
 libs = ["lib"]
 # SkewBook enforces strict EIP-170 runtime size limits.
 optimizer = true
-optimizer_runs = 200
+optimizer_runs = 50
 ignored_error_codes = ["license", "init-code-size", "transient-storage"]
 out = "out"
 solc_version = "0.8.30"
