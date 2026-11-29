@@ -26,6 +26,19 @@ library OraclePriceLib {
         return OraclePrice.wrap(sqrtPriceX96_);
     }
 
+    function tryRead(IPriceOracle oracle, uint32 maxAge) internal view returns (bool ok, OraclePrice price) {
+        if (address(oracle) == address(0)) return (false, OraclePrice.wrap(0));
+        try oracle.latestPrice() returns (uint160 sqrtPriceX96_, uint48 updatedAt) {
+            if (block.timestamp > uint256(updatedAt) + maxAge) return (false, OraclePrice.wrap(0));
+            if (sqrtPriceX96_ < TickMath.MIN_SQRT_PRICE || sqrtPriceX96_ >= TickMath.MAX_SQRT_PRICE) {
+                return (false, OraclePrice.wrap(0));
+            }
+            return (true, OraclePrice.wrap(sqrtPriceX96_));
+        } catch {
+            return (false, OraclePrice.wrap(0));
+        }
+    }
+
     function sqrtPriceX96(OraclePrice price) internal pure returns (uint160) {
         return OraclePrice.unwrap(price);
     }
