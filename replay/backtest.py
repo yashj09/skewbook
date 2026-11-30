@@ -36,14 +36,14 @@ USDC = 10**6
 DEFAULT_CAPITAL_USDC = 1_000
 
 # Exact ASMath.sol constants
-MIN_VOL_BPS = 50
+MIN_VOL_BPS = 60
 BASE_VOL_BPS = 180
-MAX_VOL_BPS = 2_500
+MAX_VOL_BPS = 1_500
 MIN_VAR_WAD = 25 * 10**16
-MAX_VAR_WAD = 100 * WAD
-RESERVATION_SCALE = 50
-VOL_EWMA_ALPHA_BPS = 1_500
-VOL_STEP_SCALE_BPS = 180
+MAX_VAR_WAD = 16 * WAD
+RESERVATION_SCALE = 85
+VOL_EWMA_ALPHA_BPS = 2_000
+VOL_STEP_SCALE_BPS = 45
 
 # Exact TickMath constants from Uniswap v4
 _TICK_RATIOS = [
@@ -74,20 +74,20 @@ PASSIVE_STRATEGIES = [
     ("passive_narrow", 100, "on_exit"),
 ]
 
-# Competitive ETH/USDC SkewBook tiers competing directly against the 5 bps Unichain v4 pool
+# Competitive ETH/USDC SkewBook tiers within CuratorMandate bounds
 SKEWBOOK_TIERS = [
-    ("skewbook_safe", {"gammaBps": 2_500, "baseSpreadBps": 6, "kappaBps": 4, "targetSkewBps": 0, "maxShiftBps": 120, "maxSwapFractionBps": 2_000}),
-    ("skewbook_balanced", {"gammaBps": 5_000, "baseSpreadBps": 5, "kappaBps": 3, "targetSkewBps": 0, "maxShiftBps": 150, "maxSwapFractionBps": 2_000}),
-    ("skewbook_aggressive", {"gammaBps": 9_000, "baseSpreadBps": 4, "kappaBps": 2, "targetSkewBps": 0, "maxShiftBps": 250, "maxSwapFractionBps": 2_000}),
+    ("skewbook_safe", {"gammaBps": 6_000, "baseSpreadBps": 12, "kappaBps": 6, "targetSkewBps": 0, "maxShiftBps": 150, "maxSwapFractionBps": 2_000}),
+    ("skewbook_balanced", {"gammaBps": 10_000, "baseSpreadBps": 9, "kappaBps": 5, "targetSkewBps": 0, "maxShiftBps": 200, "maxSwapFractionBps": 2_000}),
+    ("skewbook_aggressive", {"gammaBps": 14_000, "baseSpreadBps": 7, "kappaBps": 4, "targetSkewBps": 0, "maxShiftBps": 280, "maxSwapFractionBps": 2_000}),
 ]
 
 LABELS = {
     "passive_wide": "Passive v3 Wide (-33%/+49%, no rebalance)",
     "passive_moderate": "Passive v3 Moderate (+/-5%, 1x/day)",
     "passive_narrow": "Passive v3 Narrow (+/-1%, exit churn)",
-    "skewbook_safe": "SkewBook Safe (gamma=0.25, base=6 bps)",
-    "skewbook_balanced": "SkewBook Balanced (gamma=0.50, base=5 bps)",
-    "skewbook_aggressive": "SkewBook Aggressive (gamma=0.90, base=4 bps)",
+    "skewbook_safe": "SkewBook Safe (gamma=0.60, base=12 bps)",
+    "skewbook_balanced": "SkewBook Balanced (gamma=1.00, base=9 bps)",
+    "skewbook_aggressive": "SkewBook Aggressive (gamma=1.40, base=7 bps)",
 }
 
 STRATEGY_ORDER = [

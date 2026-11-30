@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="440" viewBox="0 0 860 440">
+<rect width="100%" height="100%" fill="#0b0f17" rx="10"/>
+<text x="72" y="28" fill="#f8fafc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="15" font-weight="700">SkewBook vs Passive v3 — Relative NAV vs HODL (bps)</text>
+<text x="72" y="46" fill="#94a3b8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11">Dataset: 3258f413-63592198-64196998.csv (76,802 real Unichain v4 swaps)</text>
+<line x1="72" y1="388.0" x2="650" y2="388.0" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="392.0" fill="#64748b" text-anchor="end" font-family="ui-monospace,monospace" font-size="10">-782</text>
+<line x1="72" y1="305.0" x2="650" y2="305.0" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="309.0" fill="#64748b" text-anchor="end" font-family="ui-monospace,monospace" font-size="10">-544</text>
+<line x1="72" y1="222.0" x2="650" y2="222.0" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="226.0" fill="#64748b" text-anchor="end" font-family="ui-monospace,monospace" font-size="10">-305</text>
+<line x1="72" y1="139.0" x2="650" y2="139.0" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="143.0" fill="#64748b" text-anchor="end" font-family="ui-monospace,monospace" font-size="10">-67</text>
+<line x1="72" y1="56.0" x2="650" y2="56.0" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="60.0" fill="#64748b" text-anchor="end" font-family="ui-monospace,monospace" font-size="10">+172</text>
+<line x1="72" y1="115.7" x2="650" y2="115.7" stroke="#475569" stroke-dasharray="4 4" stroke-width="1.2"/>
+<text x="656" y="119.7" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="10">HODL (0)</text>
+<text x="72.0" y="416" fill="#64748b" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10">Day 0</text>
+<text x="154.6" y="416" fill="#64748b" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10">Day 1</text>
+<text x="237.1" y="416" fill="#64748b" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10">Day 2</text>
+<text x="319.7" y="416" fill="#64748b" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10">Day 3</text>
+<text x="402.3" y="416" fill="#64748b" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10">Day 4</text>
+<text x="484.9" y="416" fill="#64748b" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10">Day 5</text>
+<text x="567.4" y="416" fill="#64748b" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10">Day 6</text>
+<text x="650.0" y="416" fill="#64748b" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10">Day 7</text>
+<polyline fill="none" stroke="#22c55e" stroke-width="2.6" points="72.0,115.7 154.6,116.7 237.1,114.7 319.7,115.7 402.3,118.8 484.9,121.2 567.4,122.7 650.0,124.1"/>
+<line x1="666" y1="68" x2="684" y2="68" stroke="#22c55e" stroke-width="2.6"/>
+<text x="690" y="72" fill="#e2e8f0" font-family="ui-monospace,monospace" font-size="11">SkewBook Balanced (-25)</text>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="72.0,115.7 154.6,115.9 237.1,117.0 319.7,117.0 402.3,119.1 484.9,118.9 567.4,118.4 650.0,119.7"/>
+<line x1="666" y1="92" x2="684" y2="92" stroke="#38bdf8" stroke-width="2.6"/>
+<text x="690" y="96" fill="#e2e8f0" font-family="ui-monospace,monospace" font-size="11">SkewBook Safe (-12)</text>
+<polyline fill="none" stroke="#f59e0b" stroke-width="2.6" points="72.0,115.7 154.6,117.1 237.1,116.4 319.7,120.8 402.3,126.9 484.9,137.8 567.4,138.2 650.0,138.5"/>
+<line x1="666" y1="116" x2="684" y2="116" stroke="#f59e0b" stroke-width="2.6"/>
+<text x="690" y="120" fill="#e2e8f0" font-family="ui-monospace,monospace" font-size="11">SkewBook Aggressive (-66)</text>
+<polyline fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5 3" points="72.0,115.7 154.6,114.5 237.1,112.0 319.7,113.0 402.3,131.1 484.9,126.3 567.4,123.9 650.0,131.5"/>
+<line x1="666" y1="140" x2="684" y2="140" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5 3"/>
+<text x="690" y="144" fill="#e2e8f0" font-family="ui-monospace,monospace" font-size="11">Passive v3 Wide (-46)</text>
+<polyline fill="none" stroke="#a855f7" stroke-width="1.8" stroke-dasharray="5 3" points="72.0,115.7 154.6,106.7 237.1,88.1 319.7,101.1 402.3,115.9 484.9,128.8 567.4,127.7 650.0,152.1"/>
+<line x1="666" y1="164" x2="684" y2="164" stroke="#a855f7" stroke-width="1.8" stroke-dasharray="5 3"/>
+<text x="690" y="168" fill="#e2e8f0" font-family="ui-monospace,monospace" font-size="11">Passive v3 Moderate (-105)</text>
+<polyline fill="none" stroke="#ef4444" stroke-width="1.8" stroke-dasharray="5 3" points="72.0,115.7 154.6,115.4 237.1,147.1 319.7,172.2 402.3,166.9 484.9,252.0 567.4,237.7 650.0,355.9"/>
+<line x1="666" y1="188" x2="684" y2="188" stroke="#ef4444" stroke-width="1.8" stroke-dasharray="5 3"/>
+<text x="690" y="192" fill="#e2e8f0" font-family="ui-monospace,monospace" font-size="11">Passive v3 Narrow (-690)</text>
+</svg>
