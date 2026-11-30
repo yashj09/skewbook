@@ -1,0 +1,55 @@
+{
+  "chainId": 1301,
+  "deployer": "0x33014845047C61CCF1672b7F6766C5Cc00999C09",
+  "poolManager": "0x00B036B58a818B1BC34d502D3fE730Db729e62AC",
+  "v4Quoter": "0x572B9cDBcd8c2b8F3Fe849B9d250F35284455d7f",
+  "pyth": "0x2880aB155794e7179c9eE2e38200202908C17B43",
+  "flashblockNumber": "0x056466f1a50a6B5e4DCCF106074ee0083D721a42",
+  "pythFeedId": "0xff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
+  "pythOracle": "0x6D718a64A2D36Dc77431dA9d432D538631a57554",
+  "faucet": "0xcc8499d3724Ae72077DCA730834dd132763FF0c6",
+  "router": "0xB1Ab6a2Ca035ECD56E8B2074B91541835B838C03",
+  "factory": "0x13FB61AC251334E528E245c912951a6a3F40A05e",
+  "demoWeth": "0xd279dB4467E6E59EFB4925969D32411A7D3B8945",
+  "demoUsdc": "0x5a513d1A2e5E14e4e594c484bc43567F3b0Be992",
+  "wethIsCurrency0": false,
+  "currency0": "0x5a513d1A2e5E14e4e594c484bc43567F3b0Be992",
+  "currency1": "0xd279dB4467E6E59EFB4925969D32411A7D3B8945",
+  "tiers": [{
+      "key": "safe",
+      "label": "SkewBook Safe (gamma=0.60, base=12 bps)",
+      "hook": "0xe1673D109F3A94861e17b0c087294E8f83d92Ac8",
+      "poolId": "0xe187f6173f22619524cb3f092764c6c5307e616cf7c2b94d5c7c88200054de9c",
+      "poolKey": {
+        "currency0": "0x5a513d1A2e5E14e4e594c484bc43567F3b0Be992",
+        "currency1": "0xd279dB4467E6E59EFB4925969D32411A7D3B8945",
+        "fee": 100,
+        "tickSpacing": 60,
+        "hooks": "0xe1673D109F3A94861e17b0c087294E8f83d92Ac8"
+      }
+    }, {
+      "key": "balanced",
+      "label": "SkewBook Balanced (gamma=1.00, base=9 bps)",
+      "hook": "0x9E743e693a50dED63bDD401bfa3E1e592f56AaC8",
+      "poolId": "0xf704d0f08b2d1a9c4ebf62a70e355a21041a347bef7b31c8f68e04456da73f98",
+      "poolKey": {
+        "currency0": "0x5a513d1A2e5E14e4e594c484bc43567F3b0Be992",
+        "currency1": "0xd279dB4467E6E59EFB4925969D32411A7D3B8945",
+        "fee": 0,
+        "tickSpacing": 60,
+        "hooks": "0x9E743e693a50dED63bDD401bfa3E1e592f56AaC8"
+      }
+    }, {
+      "key": "aggressive",
+      "label": "SkewBook Aggressive (gamma=1.40, base=7 bps)",
+      "hook": "0x60019a3527a75c1107f6c7568EC5ce4e0D926ac8",
+      "poolId": "0x46d772bca93fb23e6945b2c457c2feac09fa4dd01050283497fc04b9dfef2bf9",
+      "poolKey": {
+        "currency0": "0x5a513d1A2e5E14e4e594c484bc43567F3b0Be992",
+        "currency1": "0xd279dB4467E6E59EFB4925969D32411A7D3B8945",
+        "fee": 500,
+        "tickSpacing": 60,
+        "hooks": "0x60019a3527a75c1107f6c7568EC5ce4e0D926ac8"
+      }
+    }]
+}
