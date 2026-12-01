@@ -69,21 +69,35 @@ export const browserWallet = createConnector((config) => {
             throw new Error("Connect your browser test wallet first.")
           if (method === "eth_chainId") return `0x${chain.id.toString(16)}`
           if (method === "eth_accounts") return [account.address]
+          if (method === "eth_signTypedData_v4") {
+            const [, rawTypedData] = (params ?? []) as unknown as [
+              Address,
+              string | Record<string, unknown>,
+            ]
+            const parsed =
+              typeof rawTypedData === "string"
+                ? JSON.parse(rawTypedData)
+                : rawTypedData
+            return account.signTypedData(parsed)
+          }
           if (method !== "eth_sendTransaction") {
             throw new Error(
-              "This browser wallet only supports SkewBook test transactions."
+              "This browser wallet only supports SkewBook test transactions and typed intents."
             )
           }
           const transaction = params?.[0]
+          const valueWei = transaction?.value
+            ? BigInt(transaction.value)
+            : BigInt(0)
           if (
             transaction?.from?.toLowerCase() !==
               account.address.toLowerCase() ||
             !transaction?.to ||
             !transaction.data ||
-            (transaction.value && BigInt(transaction.value) !== BigInt(0))
+            valueWei > BigInt("10000000000000000")
           ) {
             throw new Error(
-              "This browser wallet can only submit test contract calls."
+              "This browser wallet can only submit SkewBook test contract calls."
             )
           }
           const wallet = createWalletClient({
@@ -94,6 +108,7 @@ export const browserWallet = createConnector((config) => {
           return wallet.sendTransaction({
             to: transaction.to,
             data: transaction.data,
+            value: valueWei,
           })
         },
       }
