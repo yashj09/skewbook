@@ -15,7 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Slider } from "@/components/ui/slider"
-import { useDemoState } from "@/lib/desk-state"
+import { DEMO_TOAST_ID, useDemoState } from "@/lib/desk-state"
 import {
   MAX_ETH_SHARE_PCT,
   MIN_ETH_SHARE_PCT,
@@ -190,11 +190,20 @@ function BalanceControl({ lean, easing }: { lean: LeanView; easing: boolean }) {
 function useLeanActions() {
   const { simulateSelloff, reset } = useDemoState()
   return {
-    reset,
+    reset: () => {
+      reset()
+      toast.info("Demo reset to its starting balance.", { id: DEMO_TOAST_ID })
+    },
     selloff: () => {
       if (!simulateSelloff()) {
-        toast.info("The demo wallet has no ETH left to sell. Reset to start again.")
+        toast.info("The demo wallet has no ETH left to sell. Reset to start again.", {
+          id: DEMO_TOAST_ID,
+        })
+        return
       }
+      toast.success(`Three traders each sold 2 ETH into the vault. Watch the prices lean.`, {
+        id: DEMO_TOAST_ID,
+      })
     },
   }
 }

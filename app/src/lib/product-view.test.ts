@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  buildDepositQuote,
   buildLeanView,
+  buildPosition,
   buildProofWeek,
+  buildReplayNote,
   buildSwapQuote,
+  buildTierReplay,
+  buildWithdrawQuote,
+  explainSwapPrice,
   describeVsFair,
   formatSignedUsd,
   skewBpsFromEthShare,
@@ -11,7 +17,9 @@ import {
 import {
   adjustSimParamsLive,
   createInitialSimState,
+  depositSimLiquidity,
   triggerSimScenario,
+  withdrawSimLiquidity,
 } from "@/lib/sim-engine"
 
 describe("buildLeanView", () => {
@@ -129,5 +137,70 @@ describe("formatSignedUsd", () => {
     expect(formatSignedUsd(1.2)).toBe("+$1.20")
     expect(formatSignedUsd(-2.2)).toBe("−$2.20")
     expect(formatSignedUsd(0.001)).toBe("$0.00")
+  })
+})
+
+describe("position, deposit and withdraw views", () => {
+  it("starts with a quarter of each pool and tracks a deposit and a withdrawal", () => {
+    const start = createInitialSimState(2000)
+    const before = buildPosition(start.tiers.balanced)
+    expect(before.sharePct).toBeCloseTo(25, 1)
+    expect(before.valueUsd).toBeCloseTo(20_000, 0)
+
+    const quote = buildDepositQuote(start.tiers.balanced, 1)
+    expect(quote).toMatchObject({ ok: true, ethAmount: 1 })
+    if (!quote.ok) return
+    // Proportional: 1 ETH in a 20 ETH / $40,000 pool brings $2,000.
+    expect(quote.usdcAmount).toBeCloseTo(2000, 2)
+
+    const deposited = depositSimLiquidity(start, "balanced", quote.usdcAmount, quote.ethAmount)
+    expect(deposited.error).toBeUndefined()
+    const after = buildPosition(deposited.state.tiers.balanced)
+    expect(after.valueUsd).toBeCloseTo(before.valueUsd + 4000, 0)
+    expect(after.sharePct).toBeGreaterThan(before.sharePct)
+
+    const wd = buildWithdrawQuote(deposited.state.tiers.balanced, 50)
+    const withdrawn = withdrawSimLiquidity(deposited.state, "balanced", 50)
+    expect(withdrawn.error).toBeUndefined()
+    const left = buildPosition(withdrawn.state.tiers.balanced)
+    expect(left.valueUsd).toBeCloseTo(after.valueUsd - wd.valueUsd, 0)
+    expect(wd.valueUsd).toBeCloseTo(after.valueUsd / 2, 0)
+  })
+
+  it("rejects an empty deposit in plain words", () => {
+    const tier = createInitialSimState(2000).tiers.balanced
+    expect(buildDepositQuote(tier, 0)).toEqual({ ok: false, message: "Enter an amount above zero." })
+  })
+})
+
+describe("replay summaries", () => {
+  it("reports each pool against holding and the honest facts behind the note", () => {
+    const balanced = buildTierReplay("balanced")
+    expect(balanced.selloffVsHoldUsd).toBeCloseTo(buildProofWeek("falling", "balanced").skewbookVsHoldUsd, 6)
+    expect(balanced.manualRebalances).toBe(0)
+
+    const note = buildReplayNote()
+    const worst = Math.max(
+      ...["safe", "balanced", "aggressive"].flatMap((k) => {
+        const r = buildTierReplay(k as "safe")
+        return [-r.selloffVsHoldUsd, -r.rallyVsHoldUsd]
+      })
+    )
+    expect(note.largestShortfallUsd).toBeCloseTo(Math.max(0, worst), 6)
+    expect(note.widePassiveRallyVsHoldUsd).toBeGreaterThan(0)
+  })
+})
+
+describe("explainSwapPrice", () => {
+  it("says whether a trade moves the vault toward or away from balance", () => {
+    const base = createInitialSimState(2000).tiers.balanced
+    const away = buildSwapQuote(base, "sellEth", 1)
+    if (!away.ok) throw new Error("expected a quote")
+    expect(explainSwapPrice(away)).toContain("further from balance")
+
+    const after = triggerSimScenario(createInitialSimState(2000), "balanced", "toxic-sell")
+    const toward = buildSwapQuote(after.tiers.balanced, "buyEth", 2000)
+    if (!toward.ok) throw new Error("expected a quote")
+    expect(explainSwapPrice(toward)).toContain("toward balance")
   })
 })

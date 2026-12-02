@@ -35,10 +35,11 @@ import {
 } from "@/components/ui/input-group"
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { useDemoState } from "@/lib/desk-state"
+import { DEMO_TOAST_ID, useDemoState } from "@/lib/desk-state"
 import {
   TIER_COPY,
   buildSwapQuote,
+  explainSwapPrice,
   formatPct,
   formatSignedUsd,
   formatUsd,
@@ -80,7 +81,7 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
 
 /** Simplified swap: amount in, amount out, and how that compares with a normal pool. */
 export function SwapCard({ className }: { className?: string }) {
-  const { tier, tierKey, walletEth, walletUsdc, swap } = useDemoState()
+  const { tier, tierKey, lean, walletEth, walletUsdc, swap } = useDemoState()
   const [side, setSide] = React.useState<SwapSide>("sellEth")
   const [amountInput, setAmountInput] = React.useState<string>(SIDE.sellEth.start)
   const [detailsOpen, setDetailsOpen] = React.useState(false)
@@ -101,11 +102,12 @@ export function SwapCard({ className }: { className?: string }) {
     if (!quote.ok) return
     const outcome = swap(side, amount)
     if (!outcome.ok) {
-      toast.error(outcome.message)
+      toast.error(outcome.message, { id: DEMO_TOAST_ID })
       return
     }
     toast.success(
-      `${side === "sellEth" ? "Sold" : "Bought"} ETH: paid ${amountInput} ${copy.pay}, received ${quote.receiveAmount.toFixed(copy.receiveDigits)} ${copy.receive}.`
+      `${side === "sellEth" ? "Sold" : "Bought"} ETH: paid ${amountInput} ${copy.pay}, received ${quote.receiveAmount.toFixed(copy.receiveDigits)} ${copy.receive}.`,
+      { id: DEMO_TOAST_ID }
     )
   }
 
@@ -232,22 +234,29 @@ export function SwapCard({ className }: { className?: string }) {
           </CollapsibleTrigger>
           <CollapsibleContent>
             {quote.ok ? (
-              <dl className="flex flex-col gap-2 pt-3 text-sm">
-                <DetailRow label="Price per ETH">{formatUsd(quote.pricePerEthUsd)}</DetailRow>
-                <DetailRow label="Compared with the fair price">
-                  {formatPct(quote.vsFairPct)} {quote.vsFairPct >= 0 ? "better" : "worse"}
-                </DetailRow>
-                <DetailRow label="Vault ETH share after">
-                  {quote.ethShareBeforePct.toFixed(1)}% → {quote.ethShareAfterPct.toFixed(1)}%
-                </DetailRow>
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-muted-foreground">Fair price source</dt>
-                  <dd className="text-right">Pyth oracle (fixed in Demo)</dd>
-                </div>
+              <div className="flex flex-col gap-3 pt-3 text-sm">
+                <p className="font-medium text-pretty">Why this price</p>
+                <p className="text-pretty text-muted-foreground">{explainSwapPrice(quote)}</p>
+                <dl className="flex flex-col gap-2">
+                  <DetailRow label="Price per ETH">{formatUsd(quote.pricePerEthUsd)}</DetailRow>
+                  <DetailRow label="Compared with the fair price">
+                    {formatPct(quote.vsFairPct)} {quote.vsFairPct >= 0 ? "better" : "worse"}
+                  </DetailRow>
+                  <DetailRow label="Vault ETH share after">
+                    {quote.ethShareBeforePct.toFixed(1)}% to {quote.ethShareAfterPct.toFixed(1)}%
+                  </DetailRow>
+                  <DetailRow label="Spread when balanced">
+                    {lean.restingSpreadBps.toFixed(1)} bps each side
+                  </DetailRow>
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt className="text-muted-foreground">Fair price source</dt>
+                    <dd className="text-right">Pyth oracle (fixed in Demo)</dd>
+                  </div>
+                </dl>
                 <p className="text-xs text-muted-foreground">
                   A normal pool here means a 0.05% fee pool trading at the fair price.
                 </p>
-              </dl>
+              </div>
             ) : (
               <p className="pt-3 text-sm text-muted-foreground">
                 Enter a valid amount to see the details.

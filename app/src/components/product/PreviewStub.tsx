@@ -9,17 +9,19 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 
-/** A clearly labelled placeholder for a view that the preview does not build. */
+/** A clearly labelled placeholder for a view that is built once, for the look that is chosen. */
 export function PreviewStub({
   icon: Icon,
   title,
   children,
   id,
+  badge = "Built for the theme you choose",
 }: {
   icon: LucideIcon
   title: string
   children: React.ReactNode
   id?: string
+  badge?: string
 }) {
   return (
     <Empty id={id} className="scroll-mt-28 border">
@@ -27,7 +29,7 @@ export function PreviewStub({
         <EmptyMedia variant="icon">
           <Icon />
         </EmptyMedia>
-        <Badge variant="outline">Not built in this preview</Badge>
+        <Badge variant="outline">{badge}</Badge>
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{children}</EmptyDescription>
       </EmptyHeader>

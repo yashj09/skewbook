@@ -365,3 +365,9 @@ html[data-theme="vantage"],
 :is([data-theme="dusk"], [data-theme="vantage"]) [data-slot="button"][data-variant="default"]:hover {
   background-color: var(--primary-hi);
 }
+
+/* The chosen pool is marked by its radio and an outline, never by a tinted signal fill. */
+:is([data-theme="dusk"], [data-theme="vantage"]) [data-slot="field-label"]:has([role="radio"][aria-checked="true"]) {
+  background-color: var(--accent);
+  border-color: color-mix(in oklch, var(--primary) 45%, transparent);
+}

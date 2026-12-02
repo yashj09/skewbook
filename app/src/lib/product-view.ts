@@ -157,6 +157,19 @@ export function plainSwapError(raw: string): string {
   return SWAP_ERROR_COPY[raw] ?? "This trade cannot be quoted right now."
 }
 
+const LIQUIDITY_ERROR_COPY: Record<string, string> = {
+  "Paused()": "This pool is paused. New deposits wait; withdrawals stay open.",
+  "ZeroAmount()": "Enter an amount above zero.",
+  "ZeroShares()": "That amount is too small to deposit.",
+  "Insufficient simulator wallet balances":
+    "The demo wallet does not hold enough ETH and USDC for that deposit.",
+  "InsufficientShares()": "There is nothing left to withdraw from this pool.",
+}
+
+export function plainLiquidityError(raw: string): string {
+  return LIQUIDITY_ERROR_COPY[raw] ?? "This could not be completed right now."
+}
+
 export function buildSwapQuote(
   tier: SimTierState,
   side: SwapSide,
@@ -186,6 +199,60 @@ export function buildSwapQuote(
     ethShareBeforePct: ethShareFromSkewBps(preview.ethSkewBefore),
     ethShareAfterPct: ethShareFromSkewBps(preview.ethSkewAfter),
   }
+}
+
+/** What the person holds in one pool: their share of it and what that share is worth. */
+export interface PositionView {
+  hasPosition: boolean
+  sharePct: number
+  valueUsd: number
+  eth: number
+  usdc: number
+}
+
+export function buildPosition(tier: SimTierState): PositionView {
+  const m = getSimMetrics(tier)
+  const fraction =
+    tier.totalSupply > 0n ? Number(tier.userShares) / Number(tier.totalSupply) : 0
+  const eth = m.wethReserveEth * fraction
+  const usdc = m.usdcReserveUsd * fraction
+  return {
+    hasPosition: tier.userShares > 0n,
+    sharePct: fraction * 100,
+    valueUsd: usdc + eth * m.midUsd,
+    eth,
+    usdc,
+  }
+}
+
+export type DepositQuoteView =
+  | { ok: false; message: string }
+  | { ok: true; ethAmount: number; usdcAmount: number }
+
+/** A deposit is proportional: the USDC to add follows from the ETH typed, at the pool's current ratio. */
+export function buildDepositQuote(tier: SimTierState, ethAmount: number): DepositQuoteView {
+  const wantWeth = BigInt(Math.round(ethAmount * 1e6)) * 10n ** 12n
+  if (!(ethAmount > 0) || wantWeth <= 0n || tier.reserve1 <= 0n) {
+    return { ok: false, message: "Enter an amount above zero." }
+  }
+  const wantUsdc = (wantWeth * tier.reserve0) / tier.reserve1 + 1n
+  return { ok: true, ethAmount, usdcAmount: Number(wantUsdc) / 1e6 }
+}
+
+export interface WithdrawQuoteView {
+  eth: number
+  usdc: number
+  valueUsd: number
+}
+
+/** What withdrawing `fractionPct` of the person's shares would hand back at the pool's current prices. */
+export function buildWithdrawQuote(tier: SimTierState, fractionPct: number): WithdrawQuoteView {
+  const shares = (tier.userShares * BigInt(Math.round(fractionPct))) / 100n
+  const out0 = tier.totalSupply > 0n ? (shares * tier.reserve0) / tier.totalSupply : 0n
+  const out1 = tier.totalSupply > 0n ? (shares * tier.reserve1) / tier.totalSupply : 0n
+  const eth = Number(out1) / 1e18
+  const usdc = Number(out0) / 1e6
+  return { eth, usdc, valueUsd: usdc + eth * getSimMetrics(tier).midUsd }
 }
 
 export const WEEK_COPY: Record<ReplayRegimeKey, { label: string; short: string }> = {
@@ -274,6 +341,62 @@ export function buildProofWeek(regime: ReplayRegimeKey, tierKey: TierKey): Proof
     skewbookTrades: sb.totalSwaps,
     skewbookFeesUsd: Number(sb.totalFeesUsdc),
   }
+}
+
+/** How one pool did against simply holding, over each replayed week, on $1,000. */
+export interface TierReplay {
+  selloffVsHoldUsd: number
+  rallyVsHoldUsd: number
+  manualRebalances: number
+}
+
+export function buildTierReplay(tierKey: TierKey): TierReplay {
+  const selloff = buildProofWeek("falling", tierKey)
+  const rally = buildProofWeek("rising", tierKey)
+  return {
+    selloffVsHoldUsd: selloff.skewbookVsHoldUsd,
+    rallyVsHoldUsd: rally.skewbookVsHoldUsd,
+    manualRebalances: selloff.skewbookRebalances + rally.skewbookRebalances,
+  }
+}
+
+/** The facts behind the one honest sentence under the pool picker, taken from every pool and both weeks. */
+export interface ReplayNote {
+  /** True when holding both tokens beat every pool in both weeks. */
+  holdingBeatEveryPool: boolean
+  /** Largest shortfall against holding across all pools and weeks (zero if none fell behind). */
+  largestShortfallUsd: number
+  widePassiveSelloffVsHoldUsd: number
+  widePassiveRallyVsHoldUsd: number
+  /** True when the wide passive position beat every pool in the rally week. */
+  widePassiveBeatEveryPoolInRally: boolean
+}
+
+export function buildReplayNote(): ReplayNote {
+  const replays = TIER_ORDER.map(buildTierReplay)
+  const vsHold = replays.flatMap((r) => [r.selloffVsHoldUsd, r.rallyVsHoldUsd])
+  const selloff = buildProofWeek("falling", "balanced")
+  const rally = TIER_ORDER.map((key) => buildProofWeek("rising", key))
+  return {
+    holdingBeatEveryPool: vsHold.every((v) => v < 0),
+    largestShortfallUsd: Math.max(0, ...vsHold.map((v) => -v)),
+    widePassiveSelloffVsHoldUsd: selloff.widePassiveVsHoldUsd,
+    widePassiveRallyVsHoldUsd: rally[0].widePassiveVsHoldUsd,
+    widePassiveBeatEveryPoolInRally: rally.every(
+      (w) => w.bestPassive.isWide && w.skewbookVsBestPassiveUsd < 0
+    ),
+  }
+}
+
+/** Why a swap got the price it did, in words, from how it moves the vault's balance. */
+export function explainSwapPrice(quote: Extract<SwapQuoteView, { ok: true }>): string {
+  const before = quote.ethShareBeforePct
+  const after = quote.ethShareAfterPct
+  const towardBalance = Math.abs(after - 50) < Math.abs(before - 50)
+  const move = `${before.toFixed(1)}% to ${after.toFixed(1)}% ETH`
+  return towardBalance
+    ? `This trade moves the vault toward balance (${move}), so the pool pays a better price than a normal pool.`
+    : `This trade pushes the vault further from balance (${move}), so the pool charges more than a normal pool.`
 }
 
 export function formatUsd(value: number, digits = 2): string {
