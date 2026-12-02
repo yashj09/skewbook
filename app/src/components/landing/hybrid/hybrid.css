@@ -1,0 +1,87 @@
+/* Hallmark · shape: Product-first split · genre: modern-minimal · theme: custom (by request, the product's existing Geist and blue look) · job: try · draw: manual
+ * hero: Stage, head left and the live PriceLean card right · nav: wordmark, two links, Demo badge, wallet stub · footer: the layout's own line · imagery: the product, built and live · signature: the draggable PriceLean in the hero · hybrid: light and dark
+ * axes: light-or-dark/grotesk-sans/cool · posture: restrained · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P3 H4 E4 S4 R4 V3 · weakest: V, the three hybrid sections share the product's own look by request; the steps are a ruled figure strip, not cards */
+
+/* Tokens come from globals.css (:root and .dark): --background, --foreground, --primary, --muted, --border, --positive, --caution. */
+
+.hl-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+
+.hl-header .lp-header__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 72rem;
+  height: 3.5rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+@media (min-width: 40rem) {
+  .hl-header .lp-header__bar {
+    gap: 1rem;
+    padding-inline: 1.5rem;
+  }
+}
+
+.hl-header .lp-header__logo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  color: var(--foreground);
+  text-decoration: none;
+}
+
+.hl-header .lp-header__logo svg {
+  color: var(--primary);
+}
+
+.hl-header .lp-header__logo:focus-visible,
+.hl-header .lp-header__connect:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.hl-header .lp-header__connect {
+  border-radius: var(--radius-lg);
+}
+
+.hl-header .lp-header__nav {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.hl-header .lp-header__end {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+@media (min-width: 40rem) {
+  .hl-header .lp-header__end {
+    gap: 0.5rem;
+  }
+}
+
+/* A figure measured out of the product: tabular, with its unit a step smaller. */
+.hl-figure {
+  font-variant-numeric: tabular-nums;
+}
+
+.hl-address {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Control states the library does not draw for this surface: pressed and disabled. */
+.hl-header [data-slot="button"]:active:not(:disabled) { transform: translateY(1px); }
+.hl-header [data-slot="button"]:disabled { cursor: not-allowed; opacity: 0.5; }
