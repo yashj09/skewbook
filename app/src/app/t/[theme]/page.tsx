@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation"
 
+import { DuskLanding } from "@/components/landing/dusk/Landing"
 import { HybridLanding } from "@/components/landing/hybrid/Landing"
 import { isThemeKey } from "@/lib/themes"
 
@@ -12,6 +13,7 @@ export default async function ThemeLanding({
   const { theme } = await params
   if (!isThemeKey(theme)) notFound()
 
-  // Dusk and Vantage get their own landing pages in the commits that follow.
+  if (theme === "dusk") return <DuskLanding />
+  // Vantage gets its own landing page in the commit that follows.
   return <HybridLanding />
 }
