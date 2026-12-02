@@ -8,20 +8,13 @@ import { ProofChart } from "@/components/product/ProofChart"
 import { Section } from "@/components/product/Section"
 import { SwapCard } from "@/components/product/SwapCard"
 import { TierPicker } from "@/components/product/TierPicker"
-import { TopNav, type NavLink } from "@/components/product/TopNav"
+import { TopNav } from "@/components/product/TopNav"
 import { Button } from "@/components/ui/button"
-
-const LINKS: readonly NavLink[] = [
-  { label: "Trade", href: "#trade" },
-  { label: "Earn", href: "#earn" },
-  { label: "Performance", href: "#performance" },
-  { label: "Curator", href: "#curator" },
-]
 
 export default function HybridPreview() {
   return (
     <>
-      <TopNav links={LINKS} />
+      <TopNav theme="hybrid" />
       <main className="mx-auto flex max-w-6xl flex-col gap-20 px-4 py-10 sm:px-6 lg:py-16">
         <section className="grid items-center gap-10 lg:grid-cols-[5fr_6fr] lg:gap-14">
           <div className="flex flex-col gap-6">

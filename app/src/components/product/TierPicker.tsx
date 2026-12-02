@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/field"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import type { TierKey } from "@/generated/deployments"
-import { useDemoState } from "@/lib/preview-state"
+import { useDemoState } from "@/lib/desk-state"
 import { TIER_COPY, TIER_ORDER } from "@/lib/product-view"
 import { cn } from "@/lib/utils"
 

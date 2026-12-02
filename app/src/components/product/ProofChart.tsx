@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/chart"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { ReplayRegimeKey } from "@/generated/backtest"
-import { useDemoState } from "@/lib/preview-state"
+import { useDemoState } from "@/lib/desk-state"
 import {
   TIER_COPY,
   WEEK_COPY,

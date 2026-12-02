@@ -2,7 +2,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+/* The dark-only themes count as dark, so components' dark: variants apply under them. */
+@custom-variant dark (&:is(.dark *, [data-theme="dusk"] *, [data-theme="vantage"] *));
 
 @theme inline {
     --font-heading: var(--font-sans);
@@ -175,4 +176,192 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Theme skins for /t/<theme>. Hybrid is the :root / .dark tokens above.
+ * Dusk and Vantage are dark-only: every shadcn variable is set, so the light/dark class
+ * does not matter. Values come from Hallmark's dusk.md and vantage.md Tokens blocks.
+ * The selector also matches <html>, which ThemeRoot tags so portals (tooltips) match.
+ */
+
+/* Hybrid: only the field outline is strengthened so inputs meet 3:1 against their surface. */
+[data-theme="hybrid"] {
+  --input: #7686a0;
+}
+
+.dark [data-theme="hybrid"] {
+  --input: #5b6b86;
+}
+
+/* Dusk: slate, smoked glass with a lit top edge, one periwinkle signal and one apricot. */
+html[data-theme="dusk"],
+[data-theme="dusk"] {
+  color-scheme: dark;
+  --background: oklch(17.5% 0.014 268);
+  --foreground: oklch(96% 0.006 75);
+  --card: oklch(21% 0.016 268);
+  --card-foreground: var(--foreground);
+  --popover: oklch(25% 0.017 268);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(77% 0.1 274);
+  --primary-foreground: oklch(19% 0.035 274);
+  --primary-hi: oklch(84% 0.085 274);
+  --secondary: oklch(25% 0.017 268);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(21% 0.016 268);
+  --muted-foreground: oklch(72% 0.016 262);
+  --accent: oklch(27% 0.02 268);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(72% 0.14 25);
+  --border: oklch(100% 0 0 / 0.09);
+  --input: oklch(52% 0.02 266);
+  --ring: oklch(80% 0.1 274);
+  --chart-1: oklch(77% 0.1 274);
+  --chart-2: oklch(83% 0.095 62);
+  --chart-3: oklch(70% 0.12 330);
+  --chart-4: oklch(72% 0.016 262);
+  --chart-5: oklch(85% 0.01 262);
+  /* Periwinkle means done and favourable; apricot means open, waiting or owed. */
+  --positive: oklch(84% 0.085 274);
+  --caution: oklch(83% 0.095 62);
+  --radius: 0.8rem;
+  --sidebar: oklch(21% 0.016 268);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: oklch(77% 0.1 274);
+  --sidebar-primary-foreground: oklch(19% 0.035 274);
+  --sidebar-accent: oklch(27% 0.02 268);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: oklch(100% 0 0 / 0.09);
+  --sidebar-ring: oklch(80% 0.1 274);
+  --font-sans: var(--font-dusk-text), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-dusk-text), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-dusk-display), ui-sans-serif, system-ui, sans-serif;
+  --glass: oklch(22% 0.018 268 / 0.58);
+  --glass-blur: 22px;
+  --glass-hi: inset 0 1px 0 oklch(100% 0 0 / 0.1), inset 0 0 0 1px oklch(100% 0 0 / 0.06);
+  --shadow-card: 0 1px 0 oklch(100% 0 0 / 0.06) inset, 0 40px 80px -32px oklch(8% 0.02 268 / 0.7);
+}
+
+/* Vantage: blue-black ground, light sharp-cornered type, hairline frames with corner ticks, one lime signal. */
+html[data-theme="vantage"],
+[data-theme="vantage"] {
+  color-scheme: dark;
+  --background: oklch(13.5% 0.012 235);
+  --foreground: oklch(95% 0.006 230);
+  --card: oklch(17% 0.014 235);
+  --card-foreground: var(--foreground);
+  --popover: oklch(21% 0.016 235);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(89% 0.19 126);
+  --primary-foreground: oklch(19% 0.04 126);
+  --primary-hi: oklch(93% 0.17 126);
+  --secondary: oklch(21% 0.016 235);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(17% 0.014 235);
+  --muted-foreground: oklch(70% 0.016 230);
+  --accent: oklch(21% 0.016 235);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(72% 0.15 25);
+  --border: oklch(27% 0.014 235);
+  --input: oklch(50% 0.016 235);
+  --ring: oklch(89% 0.19 126);
+  --chart-1: oklch(89% 0.19 126);
+  --chart-2: oklch(70% 0.04 232);
+  --chart-3: oklch(96% 0.02 215);
+  --chart-4: oklch(58% 0.05 240);
+  --chart-5: oklch(82% 0.012 230);
+  /* Lime marks what is found, live or favourable. The theme has no second signal, so a
+     quiet amber (from its sodium colourway) marks the price that costs more. */
+  --positive: oklch(89% 0.19 126);
+  --caution: oklch(82% 0.11 70);
+  --radius: 0.18rem;
+  --sidebar: oklch(17% 0.014 235);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: oklch(89% 0.19 126);
+  --sidebar-primary-foreground: oklch(19% 0.04 126);
+  --sidebar-accent: oklch(21% 0.016 235);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: oklch(27% 0.014 235);
+  --sidebar-ring: oklch(89% 0.19 126);
+  /* The theme names no monospace: figures are tabular Geologica. */
+  --font-sans: var(--font-vantage), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-vantage), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-vantage), ui-sans-serif, system-ui, sans-serif;
+  --rule-2: oklch(34% 0.016 235);
+  --tick: 10px;
+}
+
+/* Pure-CSS surface rules. Unlayered, so they win over utility classes. */
+[data-theme="dusk"] :is(h1, h2, h3, [data-slot="card-title"]) {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.022em;
+}
+
+[data-theme="dusk"] [data-slot="card"] {
+  background-color: var(--glass);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  box-shadow: var(--glass-hi), var(--shadow-card);
+}
+
+[data-theme="dusk"] [data-slot="button"] {
+  border-radius: 999px;
+}
+
+[data-theme="dusk"] [data-slot="button"][data-variant="default"]:not(:focus-visible) {
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.35);
+}
+
+[data-theme="vantage"] {
+  font-weight: 300;
+  font-variation-settings: "SHRP" 0;
+}
+
+[data-theme="vantage"] :is(h1, h2, h3, [data-slot="card-title"]) {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-variation-settings: "SHRP" 100;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+[data-theme="vantage"] [data-slot="card-title"] {
+  font-weight: 400;
+}
+
+/* Hairline frame drawn only at its corners; the full ring is switched off. */
+[data-theme="vantage"] [data-slot="card"] {
+  position: relative;
+  --tw-ring-color: transparent;
+}
+
+[data-theme="vantage"] [data-slot="card"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid var(--rule-2);
+  -webkit-mask: conic-gradient(at var(--tick) var(--tick), transparent 75%, var(--foreground) 0) 0 0 /
+    calc(100% - var(--tick)) calc(100% - var(--tick));
+  mask: conic-gradient(at var(--tick) var(--tick), transparent 75%, var(--foreground) 0) 0 0 /
+    calc(100% - var(--tick)) calc(100% - var(--tick));
+}
+
+[data-theme="vantage"] [data-slot="button"] {
+  border-radius: 999px;
+}
+
+[data-theme="vantage"] [data-slot="button"][data-variant="outline"] {
+  border-color: var(--rule-2);
+}
+
+/* Both dark themes: primary pills are 48px tall and brighten on hover instead of fading. */
+:is([data-theme="dusk"], [data-theme="vantage"]) [data-slot="button"][data-size="lg"] {
+  min-height: 3rem;
+}
+
+:is([data-theme="dusk"], [data-theme="vantage"]) [data-slot="button"][data-variant="default"]:hover {
+  background-color: var(--primary-hi);
 }

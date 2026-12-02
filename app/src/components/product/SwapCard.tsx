@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/input-group"
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { useDemoState } from "@/lib/preview-state"
+import { useDemoState } from "@/lib/desk-state"
 import {
   TIER_COPY,
   buildSwapQuote,

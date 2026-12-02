@@ -15,7 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Slider } from "@/components/ui/slider"
-import { useDemoState } from "@/lib/preview-state"
+import { useDemoState } from "@/lib/desk-state"
 import {
   MAX_ETH_SHARE_PCT,
   MIN_ETH_SHARE_PCT,

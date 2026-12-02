@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { DemoStateProvider } from "@/lib/preview-state"
+import { DemoStateProvider } from "@/lib/desk-state"
 
 export const metadata: Metadata = {
   title: "Design previews",
