@@ -39,7 +39,7 @@ export function TopNav({ links = [] }: { links?: readonly NavLink[] }) {
     <header className="sticky top-0 z-40 border-b bg-background">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4 sm:gap-4 sm:px-6">
         <Link
-          href="/preview"
+          href="/preview/hybrid"
           className="flex items-center gap-2 rounded-md text-base font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <ScaleIcon aria-hidden className="size-5 text-primary" />

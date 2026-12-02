@@ -4,10 +4,12 @@ import {
   buildLeanView,
   buildProofWeek,
   buildSwapQuote,
+  describeVsFair,
   formatSignedUsd,
-  setVaultEthShare,
+  skewBpsFromEthShare,
 } from "@/lib/product-view"
 import {
+  adjustSimParamsLive,
   createInitialSimState,
   triggerSimScenario,
 } from "@/lib/sim-engine"
@@ -32,14 +34,32 @@ describe("buildLeanView", () => {
     expect(lean.sentence).toContain("too much ETH")
   })
 
+  it("only describes quotes the numbers show", () => {
+    for (const share of [10, 30, 50, 70, 90]) {
+      const base = createInitialSimState(2000)
+      const tier = adjustSimParamsLive(base, "balanced", {
+        targetSkewEthRatioBps: skewBpsFromEthShare(share),
+      }).tiers.balanced
+      const lean = buildLeanView(tier)
+      expect(lean.sentence).toContain(describeVsFair(lean.buyOffsetBps))
+      expect(lean.sentence).toContain(describeVsFair(lean.sellOffsetBps))
+      // A quote above fair is never called a discount against fair.
+      expect(lean.sentence).not.toContain("discount")
+    }
+  })
+
   it("follows the balance control in both directions", () => {
     const base = createInitialSimState(2000)
-    const usdcHeavy = buildLeanView(setVaultEthShare(base, "balanced", 25).tiers.balanced)
+    const withShare = (pct: number) =>
+      adjustSimParamsLive(base, "balanced", {
+        targetSkewEthRatioBps: skewBpsFromEthShare(pct),
+      }).tiers.balanced
+    const usdcHeavy = buildLeanView(withShare(25))
     expect(usdcHeavy.state).toBe("tooMuchUsdc")
     expect(usdcHeavy.ethSharePct).toBeCloseTo(25, 1)
     expect(usdcHeavy.sellUsd).toBeGreaterThan(usdcHeavy.fairUsd)
 
-    const ethHeavy = buildLeanView(setVaultEthShare(base, "balanced", 80).tiers.balanced)
+    const ethHeavy = buildLeanView(withShare(80))
     expect(ethHeavy.state).toBe("tooMuchEth")
     expect(ethHeavy.ethSharePct).toBeCloseTo(80, 1)
     expect(ethHeavy.buyUsd).toBeLessThan(ethHeavy.fairUsd)
@@ -93,6 +113,14 @@ describe("buildProofWeek", () => {
     expect(week.skewbookVsBestPassiveUsd).toBeLessThan(0)
     expect(week.widePassiveVsHoldUsd).toBeGreaterThan(0)
     expect(week.points.at(-1)?.skewbook).toBeCloseTo(week.skewbookVsHoldUsd, 2)
+  })
+})
+
+describe("describeVsFair", () => {
+  it("states direction and distance from the fair price", () => {
+    expect(describeVsFair(0)).toBe("at the fair price")
+    expect(describeVsFair(4)).toBe("0.04% above fair")
+    expect(describeVsFair(-12.5)).toBe("0.13% below fair")
   })
 })
 

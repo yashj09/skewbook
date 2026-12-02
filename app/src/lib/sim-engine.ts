@@ -583,7 +583,7 @@ export function adjustSimParamsLive(
     const ethShare = (1 + fracDiff) / 2
     const usdcShare = 1 - ethShare
     const ethUsdVal = totalUsd * ethShare
-    nextReserve1 = BigInt(Math.max(1e15, Math.round((ethUsdVal / midUsd) * 1e6))) * 10n ** 12n
+    nextReserve1 = BigInt(Math.max(1e3, Math.round((ethUsdVal / midUsd) * 1e6))) * 10n ** 12n
     nextReserve0 = BigInt(Math.max(1e6, Math.round(totalUsd * usdcShare * 1e6)))
   }
 

@@ -6,11 +6,12 @@ import type { TierKey } from "@/generated/deployments"
 import {
   buildLeanView,
   plainSwapError,
-  setVaultEthShare,
+  skewBpsFromEthShare,
   type LeanView,
   type SwapSide,
 } from "@/lib/product-view"
 import {
+  adjustSimParamsLive,
   createInitialSimState,
   executeSimSwap,
   triggerSimScenario,
@@ -72,7 +73,12 @@ export function DemoStateProvider({ children }: { children: React.ReactNode }) {
       walletUsdc: Number(sim.userUsdc) / 1e6,
       easing,
       setTierKey,
-      setEthShare: (pct) => setSim((prev) => setVaultEthShare(prev, tierKey, pct)),
+      setEthShare: (pct) =>
+        setSim((prev) =>
+          adjustSimParamsLive(prev, tierKey, {
+            targetSkewEthRatioBps: skewBpsFromEthShare(pct),
+          })
+        ),
       swap: (side, amount) => {
         const res = executeSimSwap(sim, tierKey, side, amount)
         if (res.error) return { ok: false, message: plainSwapError(res.error) }

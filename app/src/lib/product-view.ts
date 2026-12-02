@@ -7,7 +7,6 @@ import type { TierKey } from "@/generated/deployments"
 import {
   getSimMetrics,
   previewSimSwap,
-  type SimState,
   type SimTierState,
 } from "@/lib/sim-engine"
 
@@ -61,47 +60,38 @@ export function ethShareFromSkewBps(ethSkewBps: number): number {
 export const MIN_ETH_SHARE_PCT = 10
 export const MAX_ETH_SHARE_PCT = 90
 
-/**
- * Moves value between the vault's two tokens at the fair price, keeping its total value
- * constant, so the ETH share lands on `ethSharePct`.
- *
- * The engine's `adjustSimParamsLive` is meant to do this, but its reserve floor
- * (`Math.max(1e15, …)` before scaling to wei) pins the vault at a billion ETH for any
- * realistic size, so the reserves are set here instead. Quotes still come from the engine.
- */
-export function setVaultEthShare(
-  state: SimState,
-  tierKey: TierKey,
-  ethSharePct: number
-): SimState {
-  const tier = state.tiers[tierKey]
-  const m = getSimMetrics(tier)
-  const share =
-    Math.min(MAX_ETH_SHARE_PCT, Math.max(MIN_ETH_SHARE_PCT, ethSharePct)) / 100
-  const totalUsd = m.usdcReserveUsd + m.wethReserveEth * m.midUsd
-  const eth = (totalUsd * share) / m.midUsd
-  const usdc = totalUsd * (1 - share)
-
-  return {
-    ...state,
-    tiers: {
-      ...state.tiers,
-      [tierKey]: {
-        ...tier,
-        reserve0: BigInt(Math.round(usdc * 1e6)),
-        reserve1: BigInt(Math.round(eth * 1e6)) * 10n ** 12n,
-      },
-    },
-  }
+/** Inverse of `ethShareFromSkewBps`, clamped to what the balance control offers. */
+export function skewBpsFromEthShare(ethSharePct: number): number {
+  const share = Math.min(MAX_ETH_SHARE_PCT, Math.max(MIN_ETH_SHARE_PCT, ethSharePct))
+  return Math.round((share / 50 - 1) * 10_000)
 }
 
-const LEAN_SENTENCE: Record<LeanState, string> = {
-  balanced:
-    "The vault is balanced, so buyers and sellers of ETH pay the same small spread around the fair price.",
-  tooMuchEth:
-    "The vault holds too much ETH, so buyers of ETH get a discount and sellers pay more.",
-  tooMuchUsdc:
-    "The vault holds too much USDC, so sellers of ETH get a better price and buyers pay more.",
+/** How a quote compares with the fair price, in words: "0.04% above fair". */
+export function describeVsFair(offsetBps: number): string {
+  if (offsetBps === 0) return "at the fair price"
+  return `${formatPct(Math.abs(offsetBps) / 100)} ${offsetBps > 0 ? "above" : "below"} fair`
+}
+
+/**
+ * One sentence about the lean, built from the actual quotes so it never promises more than
+ * the numbers show. "Cheaper" and "dearer" compare each quote with where it sits when the
+ * vault is balanced; the distance from the fair price is always stated.
+ */
+function leanSentence(
+  state: LeanState,
+  buyOffsetBps: number,
+  sellOffsetBps: number
+): string {
+  const buy = describeVsFair(buyOffsetBps)
+  const sell = describeVsFair(sellOffsetBps)
+  switch (state) {
+    case "balanced":
+      return `The vault is balanced, so you buy ETH ${buy} and sell it ${sell}. Both sides pay the same small spread.`
+    case "tooMuchEth":
+      return `The vault holds too much ETH, so it sells ETH cheaper than usual (${buy}) and pays less than usual when you sell it ETH (${sell}).`
+    case "tooMuchUsdc":
+      return `The vault holds too much USDC, so it pays more than usual when you sell it ETH (${sell}) and charges more than usual when you buy ETH (${buy}).`
+  }
 }
 
 export function buildLeanView(tier: SimTierState): LeanView {
@@ -129,7 +119,7 @@ export function buildLeanView(tier: SimTierState): LeanView {
     ethAmount: m.wethReserveEth,
     usdcAmount: m.usdcReserveUsd,
     state,
-    sentence: LEAN_SENTENCE[state],
+    sentence: leanSentence(state, buyOffsetBps, sellOffsetBps),
   }
 }
 

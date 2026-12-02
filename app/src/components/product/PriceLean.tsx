@@ -19,7 +19,7 @@ import { useDemoState } from "@/lib/preview-state"
 import {
   MAX_ETH_SHARE_PCT,
   MIN_ETH_SHARE_PCT,
-  formatPct,
+  describeVsFair,
   formatUsd,
   type LeanView,
 } from "@/lib/product-view"
@@ -39,8 +39,8 @@ function describeOffset(
   restingSpreadBps: number,
   traderWantsLow: boolean
 ): { text: string; tone: "positive" | "caution" | "neutral" } {
-  if (offsetBps === 0) return { text: "at the fair price", tone: "positive" }
-  const text = `${formatPct(Math.abs(offsetBps) / 100)} ${offsetBps > 0 ? "above" : "below"} fair`
+  const text = describeVsFair(offsetBps)
+  if (offsetBps === 0) return { text, tone: "positive" }
   const costBps = traderWantsLow ? offsetBps : -offsetBps
   if (costBps < 0) return { text, tone: "positive" }
   return { text, tone: costBps > restingSpreadBps ? "caution" : "neutral" }
