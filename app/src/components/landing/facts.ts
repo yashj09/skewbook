@@ -212,6 +212,8 @@ export function buildLimits(): LimitRow[] {
 export interface SafetyFact {
   title: string
   body: string
+  /** The title and body as one short sentence, for pages that show a single line. */
+  line: string
 }
 
 /** Four guarantees, each checked against `src/SkewBook.sol`. */
@@ -220,18 +222,22 @@ export function buildSafetyFacts(): SafetyFact[] {
     {
       title: "Curators stay inside written limits",
       body: "Every curator change is checked against the mandate.",
+      line: "Curators can only tune inside written limits",
     },
     {
       title: "The guardian can only make it safer",
       body: "It can pause or tighten, never loosen.",
+      line: "The guardian can pause or tighten, never loosen",
     },
     {
       title: "Withdrawals are always open",
       body: "A pause or a stale price cannot block your exit.",
+      line: "A pause or a stale price never blocks a withdrawal",
     },
     {
       title: "Loosening the limits takes a day",
       body: "Tightening is instant. Loosening waits a day.",
+      line: "Tightening is instant, loosening waits a day",
     },
   ]
 }

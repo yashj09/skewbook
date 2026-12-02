@@ -1,26 +1,31 @@
 import Link from "next/link"
-import { ExternalLinkIcon } from "lucide-react"
+import { ChevronDownIcon, ExternalLinkIcon } from "lucide-react"
 
 import "./vantage.css"
 
 import {
+  SAFETY_FOOTNOTE,
   SWAPS_FORMAT,
   buildContracts,
-  buildHowItWorks,
-  buildLimits,
   buildProofFacts,
-  buildProofLines,
-  HOW_LINES,
-  SAFETY_FOOTNOTE,
   buildSafetyFacts,
   shortAddress,
   type ContractRow,
 } from "@/components/landing/facts"
 import { LandingHeader } from "@/components/landing/LandingHeader"
+import { Mechanism } from "@/components/landing/vantage/Mechanism"
+import { RiseOnView, UsdCount } from "@/components/landing/vantage/motion"
 import { PointField } from "@/components/landing/vantage/PointField"
+import { ReplayChart } from "@/components/landing/vantage/ReplayChart"
+import replayPoints from "@/components/landing/vantage/replay-points.json"
+import {
+  buildLimitRanges,
+  buildMechanismStory,
+  buildReplaySeries,
+} from "@/components/landing/vantage/story"
 import { PriceLean } from "@/components/product/PriceLean"
-import { ProofChart } from "@/components/product/ProofChart"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
   Table,
   TableBody,
@@ -29,7 +34,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { WEEK_COPY, describeVsFair, formatPct, formatSignedUsd, formatUsd } from "@/lib/product-view"
+import type { TierKey } from "@/generated/deployments"
+import {
+  TIER_ORDER,
+  WEEK_COPY,
+  formatPct,
+  formatSignedUsd,
+  formatUsd,
+} from "@/lib/product-view"
+import { createInitialSimState } from "@/lib/sim-engine"
 import { themePath } from "@/lib/themes"
 
 const THEME = "vantage" as const
@@ -47,7 +60,22 @@ function Actions() {
   )
 }
 
+function Disclosure({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <Collapsible className="vl-disclosure">
+      <CollapsibleTrigger asChild>
+        <Button variant="ghost" size="sm">
+          {label}
+          <ChevronDownIcon data-icon="inline-end" />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="vl-disclosure__body">{children}</CollapsibleContent>
+    </Collapsible>
+  )
+}
+
 function Hero() {
+  const facts = buildProofFacts()
   return (
     <section aria-labelledby="vl-hero-title" className="vl-hero">
       <div className="vl-container">
@@ -60,76 +88,26 @@ function Hero() {
             </p>
             <Actions />
           </div>
-          <PriceLean />
+          <PriceLean className="vl-hero__lean" />
         </div>
-      </div>
-      <div className="vl-hero__field">
         <PointField
           className="vl-field"
-          labels={[WEEK_COPY.falling.label, WEEK_COPY.rising.label]}
+          weeks={facts.weeks.map((week) => ({
+            label: WEEK_COPY[week.key].label,
+            detail: `ETH ${week.ethMovePct < 0 ? "−" : "+"}${formatPct(week.ethMovePct, 1)}`,
+          }))}
+          total={`Every ${replayPoints.stride}th of ${SWAPS_FORMAT(facts.swapsReplayed)} real Unichain swaps`}
         />
       </div>
     </section>
   )
 }
 
-function Measure({
-  figure,
-  unit,
-  tolerance,
-}: {
-  figure: string
-  unit: string
-  tolerance: string
-}) {
-  return (
-    <div className="vl-measure vl-ticks">
-      <span className="vl-measure__fig">
-        {figure}
-        <span className="u">{unit}</span>
-      </span>
-      <span className="vl-measure__tol">{tolerance}</span>
-    </div>
-  )
-}
-
 function How() {
-  const { vault, trade } = buildHowItWorks()
   return (
     <section aria-labelledby="vl-how-title" className="vl-band">
-      <div className="vl-container">
-        <div className="vl-head">
-          <h2 id="vl-how-title">One vault, one trade</h2>
-        </div>
-        <ol>
-          <li className="vl-step">
-            <h3>The vault tilts</h3>
-            <Measure
-              figure={`${Math.round(vault.ethSharePct)}%`}
-              unit="of the vault is ETH"
-              tolerance={`${vault.ethAmount.toFixed(2)} ETH against ${formatUsd(vault.usdcAmount, 0)} of USDC`}
-            />
-            <p>{HOW_LINES.tilts}</p>
-          </li>
-          <li className="vl-step">
-            <h3>The price leans</h3>
-            <Measure
-              figure={formatUsd(vault.buyUsd)}
-              unit="to buy ETH"
-              tolerance={`${describeVsFair(vault.buyOffsetBps)} of ${formatUsd(vault.fairUsd)}. Selling pays ${formatUsd(vault.sellUsd)}, ${describeVsFair(vault.sellOffsetBps)}.`}
-            />
-            <p>{HOW_LINES.leans}</p>
-          </li>
-          <li className="vl-step">
-            <h3>Traders bring it back</h3>
-            <Measure
-              figure={`+${formatUsd(trade.beatsNormalPoolUsd)}`}
-              unit="against a normal pool"
-              tolerance={`A ${formatUsd(trade.payUsd, 0)} trade takes the vault from ${trade.shareBeforePct.toFixed(1)}% to ${trade.shareAfterPct.toFixed(1)}% ETH.`}
-            />
-            <p>{HOW_LINES.returns}</p>
-          </li>
-        </ol>
+      <div className="vl-container" data-rise>
+        <Mechanism story={buildMechanismStory()} titleId="vl-how-title" />
       </div>
     </section>
   )
@@ -137,62 +115,82 @@ function How() {
 
 function Proof() {
   const facts = buildProofFacts()
-  const lines = buildProofLines(facts)
+  const rally = facts.weeks.find((w) => w.key === "rising")
   const signed = (value: number) => (
     <span className={value < 0 ? "vl-below" : undefined}>{formatSignedUsd(value)}</span>
   )
   return (
     <section aria-labelledby="vl-proof-title" className="vl-band vl-band--2">
       <div className="vl-container">
-        <div className="vl-head">
-          <h2 id="vl-proof-title">Two real weeks, replayed</h2>
+        <div className="vl-proof__head" data-rise>
+          <div className="vl-proof__title">
+            <h2 id="vl-proof-title">Two real weeks, replayed</h2>
+          </div>
+          <dl className="vl-proof__figs">
+            <div>
+              <dt>
+                Most any pool trailed holding, per {formatUsd(facts.capitalUsd, 0)}, either week
+              </dt>
+              <dd className="vl-fig num">
+                <UsdCount value={facts.worstShortfallUsd} />
+              </dd>
+            </div>
+            <div>
+              <dt>
+                Manual rebalances. Passive needed {facts.passiveRebalances.min} to{" "}
+                {facts.passiveRebalances.max}
+              </dt>
+              <dd className="vl-fig num">{facts.skewbookRebalancesMax}</dd>
+            </div>
+          </dl>
         </div>
-        <div className="vl-proof">
-          <ul className="vl-lines">
-            {lines.map((line) => (
-              <li key={line.figure + line.sentence}>
-                <span className="vl-lines__fig">{line.figure}</span>
-                <p>{line.sentence}</p>
-              </li>
-            ))}
-          </ul>
-          <ProofChart />
-        </div>
-        <div className="vl-log vl-table">
-          <h3>Every pool, both weeks</h3>
-          <p>
-            Dollars ahead of or behind simply holding both tokens, per{" "}
-            {formatUsd(facts.capitalUsd, 0)}.
-          </p>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Week</TableHead>
-                <TableHead className="r">ETH moved</TableHead>
-                <TableHead className="r">Swaps</TableHead>
-                <TableHead className="r">Safe</TableHead>
-                <TableHead className="r">Balanced</TableHead>
-                <TableHead className="r">Aggressive</TableHead>
-                <TableHead className="r">Wide passive</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {facts.weeks.map((week) => (
-                <TableRow key={week.key}>
-                  <TableCell>{WEEK_COPY[week.key].label}</TableCell>
-                  <TableCell className="r">
-                    {week.ethMovePct < 0 ? "−" : "+"}
-                    {formatPct(week.ethMovePct, 1)}
-                  </TableCell>
-                  <TableCell className="r">{SWAPS_FORMAT(week.swaps)}</TableCell>
-                  <TableCell className="r">{signed(week.poolVsHoldUsd.safe)}</TableCell>
-                  <TableCell className="r">{signed(week.poolVsHoldUsd.balanced)}</TableCell>
-                  <TableCell className="r">{signed(week.poolVsHoldUsd.aggressive)}</TableCell>
-                  <TableCell className="r">{signed(week.widePassiveVsHoldUsd)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className="vl-rise-2" data-rise>
+          <ReplayChart series={buildReplaySeries()} />
+          <div className="vl-proof__foot">
+            {rally?.widePassiveBeatEveryPool && (
+              <p>
+                In the rally week a wide passive position, never rebalanced, ended{" "}
+                {formatSignedUsd(rally.widePassiveVsHoldUsd)} and beat all three pools.
+              </p>
+            )}
+            <Disclosure label="Every pool, both weeks">
+              <div className="vl-table">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Week</TableHead>
+                      <TableHead className="r">ETH moved</TableHead>
+                      <TableHead className="r">Swaps</TableHead>
+                      <TableHead className="r">Safe</TableHead>
+                      <TableHead className="r">Balanced</TableHead>
+                      <TableHead className="r">Aggressive</TableHead>
+                      <TableHead className="r">Wide passive</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {facts.weeks.map((week) => (
+                      <TableRow key={week.key}>
+                        <TableCell>{WEEK_COPY[week.key].label}</TableCell>
+                        <TableCell className="r">
+                          {week.ethMovePct < 0 ? "−" : "+"}
+                          {formatPct(week.ethMovePct, 1)}
+                        </TableCell>
+                        <TableCell className="r">{SWAPS_FORMAT(week.swaps)}</TableCell>
+                        <TableCell className="r">{signed(week.poolVsHoldUsd.safe)}</TableCell>
+                        <TableCell className="r">{signed(week.poolVsHoldUsd.balanced)}</TableCell>
+                        <TableCell className="r">{signed(week.poolVsHoldUsd.aggressive)}</TableCell>
+                        <TableCell className="r">{signed(week.widePassiveVsHoldUsd)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                <p className="vl-table__note">
+                  Dollars ahead of or behind simply holding both tokens, per{" "}
+                  {formatUsd(facts.capitalUsd, 0)}.
+                </p>
+              </div>
+            </Disclosure>
+          </div>
         </div>
       </div>
     </section>
@@ -201,39 +199,65 @@ function Proof() {
 
 function Safety() {
   const facts = buildSafetyFacts()
-  const limits = buildLimits()
+  const ranges = buildLimitRanges()
   return (
     <section aria-labelledby="vl-safety-title" className="vl-band">
-      <div className="vl-container">
-        <div className="vl-head">
+      <div className="vl-container vl-safety">
+        <div className="vl-safety__rules" data-rise>
           <h2 id="vl-safety-title">What nobody can do to your deposit</h2>
+          <ul className="vl-rules">
+            {facts.map((fact) => (
+              <li key={fact.title}>{fact.line}</li>
+            ))}
+          </ul>
         </div>
-        <ul className="vl-safety">
-          {facts.map((fact) => (
-            <li key={fact.title} className="vl-ticks">
-              <h3>{fact.title}</h3>
-              <p>{fact.body}</p>
-            </li>
-          ))}
-        </ul>
-        <div className="vl-limits vl-table">
-          <h3>Limits written into each pool</h3>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Setting</TableHead>
-                <TableHead className="r">Allowed</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {limits.map((row) => (
-                <TableRow key={row.label}>
-                  <TableCell>{row.label}</TableCell>
-                  <TableCell className="r">{row.range}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className="vl-limits vl-ticks vl-rise-2" data-rise>
+          <div className="vl-limits__head">
+            <h3>Limits written into each pool</h3>
+            <p className="vl-legend" aria-hidden>
+              <span>
+                <span className="vl-legend__bar" />
+                Allowed
+              </span>
+              <span>
+                <span className="vl-legend__dot" />
+                Balanced pool today
+              </span>
+            </p>
+          </div>
+          <ul className="vl-ranges">
+            {ranges.map((row) => (
+              <li key={row.label} className="vl-range">
+                <span className="vl-range__label" aria-hidden>
+                  {row.short}
+                </span>
+                <span className="vl-range__value num" aria-hidden>
+                  {row.range}
+                </span>
+                <span
+                  className="vl-range__track"
+                  role="img"
+                  aria-label={`${row.label}: ${row.range}.${
+                    row.balancedText ? ` The Balanced pool is set to ${row.balancedText}.` : ""
+                  }`}
+                  style={
+                    {
+                      "--from": row.from,
+                      "--span": row.to - row.from,
+                      "--at": row.balanced ?? 0,
+                    } as React.CSSProperties
+                  }
+                >
+                  <span className="vl-range__bar" />
+                  {row.balanced !== null && (
+                    <span className="vl-range__dot">
+                      <span />
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
           <p className="vl-foot">{SAFETY_FOOTNOTE}</p>
         </div>
       </div>
@@ -241,62 +265,57 @@ function Safety() {
   )
 }
 
-function ContractTable({ title, rows }: { title: string; rows: ContractRow[] }) {
+function ContractLink({ row }: { row: ContractRow }) {
   return (
-    <div className="vl-table">
-      <h3>{title}</h3>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Contract</TableHead>
-            <TableHead className="max-md:hidden">What it does</TableHead>
-            <TableHead className="r">Address</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.address}>
-              <TableCell>{row.name}</TableCell>
-              <TableCell className="max-md:hidden">{row.role}</TableCell>
-              <TableCell className="r">
-                <a
-                  href={row.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`${row.name} on Uniscan: ${row.address}`}
-                >
-                  {shortAddress(row.address)}
-                  <ExternalLinkIcon aria-hidden className="size-3.5" />
-                </a>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+    <a
+      href={row.href}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`${row.name} on Uniscan: ${row.address}`}
+      className="vl-contract"
+    >
+      <span className="vl-contract__name">{row.name}</span>
+      <span className="vl-contract__role">{row.role}</span>
+      <span className="vl-contract__addr num">
+        {shortAddress(row.address)}
+        <ExternalLinkIcon aria-hidden />
+      </span>
+    </a>
   )
+}
+
+/** "Lean 0.60, spread 0.12%": each pool's live setting, in the words the limits use. */
+function poolSetting(key: TierKey): string {
+  const p = createInitialSimState(2000).tiers[key].curveParams
+  return `Lean ${(p.gammaBps / 10_000).toFixed(2)}, spread ${formatPct(p.baseSpreadBps / 100)}`
 }
 
 function Live() {
   const contracts = buildContracts()
-  const facts = buildProofFacts()
+  const pools = contracts.pools.map((row, i) => ({ ...row, role: poolSetting(TIER_ORDER[i]) }))
   return (
-    <section aria-labelledby="vl-live-title" className="vl-band vl-band--2">
-      <div className="vl-container">
-        <div className="vl-head">
-          <h2 id="vl-live-title">Live on Unichain Sepolia</h2>
-        </div>
-        <div className="vl-live">
-          <div className="vl-tables">
-            <ContractTable title="The three pools" rows={contracts.pools} />
-            <ContractTable title="Around them" rows={contracts.others} />
-          </div>
-          <div className="vl-statement vl-ticks">
-            <span className="vl-measure__fig">
-              {SWAPS_FORMAT(facts.swapsReplayed)} <span className="u">swaps</span>
-            </span>
-            <p>real swaps replayed across both weeks</p>
-          </div>
+    <section aria-labelledby="vl-live-title" className="vl-band vl-band--tight">
+      <div className="vl-container vl-live" data-rise>
+        <h2 id="vl-live-title" className="vl-h2--quiet">
+          Live on Unichain Sepolia
+        </h2>
+        <div className="vl-live__body">
+          <ul className="vl-contracts">
+            {pools.map((row) => (
+              <li key={row.address}>
+                <ContractLink row={row} />
+              </li>
+            ))}
+          </ul>
+          <Disclosure label="All contracts">
+            <ul className="vl-contracts vl-contracts--all">
+              {contracts.others.map((row) => (
+                <li key={row.address}>
+                  <ContractLink row={row} />
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
         </div>
       </div>
     </section>
@@ -305,9 +324,9 @@ function Live() {
 
 function Close() {
   return (
-    <section aria-labelledby="vl-close-title" className="vl-band">
+    <section aria-labelledby="vl-close-title" className="vl-band vl-band--close">
       <div className="vl-container">
-        <div className="vl-close vl-ticks">
+        <div className="vl-close vl-ticks" data-rise>
           <div className="vl-close__copy">
             <h2 id="vl-close-title">Tilt the vault yourself, then make the trade that fixes it</h2>
             <p>Demo mode needs no wallet and uses simulated funds.</p>
@@ -331,6 +350,7 @@ export function VantageLanding() {
         <Live />
         <Close />
       </main>
+      <RiseOnView />
     </div>
   )
 }
