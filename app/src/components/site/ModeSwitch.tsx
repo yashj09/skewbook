@@ -1,33 +1,27 @@
 "use client"
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { useDesk, type Mode } from "@/lib/desk-state"
 
-/**
- * Demo / Testnet switch. In the previews only Demo works: Testnet is shown, disabled,
- * with the reason on hover or focus.
- */
+function isMode(value: string): value is Mode {
+  return value === "demo" || value === "testnet"
+}
+
+/** Demo runs the pricing engine on simulated funds; Testnet reads and trades the real pools. */
 export function ModeSwitch() {
+  const { mode, setMode } = useDesk()
   return (
     <ToggleGroup
       type="single"
       variant="outline"
       size="sm"
       spacing={0}
-      value="demo"
+      value={mode}
+      onValueChange={(next) => isMode(next) && setMode(next)}
       aria-label="Mode"
     >
       <ToggleGroupItem value="demo">Demo</ToggleGroupItem>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span tabIndex={0} className="rounded-r-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-            <ToggleGroupItem value="testnet" disabled>
-              Testnet
-            </ToggleGroupItem>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent>Testnet mode is switched on in the full build.</TooltipContent>
-      </Tooltip>
+      <ToggleGroupItem value="testnet">Testnet</ToggleGroupItem>
     </ToggleGroup>
   )
 }

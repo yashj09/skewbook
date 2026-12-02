@@ -1,4 +1,11 @@
-/** Product views: one column on the landing's grid, under the shared nav. */
+import { ModeStatus } from "@/components/site/ModeStatus"
+
+/** Product views: one column on the landing's grid, under the shared nav and the mode line. */
 export default function ProductLayout({ children }: { children: React.ReactNode }) {
-  return <main className="site-container flex-1 py-8 sm:py-12">{children}</main>
+  return (
+    <main className="site-container flex flex-1 flex-col gap-8 py-6 sm:gap-10 sm:py-8">
+      <ModeStatus />
+      {children}
+    </main>
+  )
 }

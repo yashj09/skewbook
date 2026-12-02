@@ -304,107 +304,128 @@ const WITHDRAWN_EVENT = parseAbiItem(
   "event Withdrawn(address indexed caller, address indexed receiver, uint256 shares, uint256 amount0, uint256 amount1)"
 )
 
+/** The public Unichain Sepolia RPC answers eth_getLogs for at most 1,000 blocks at a time. */
+export const LOG_RANGE_LIMIT = 1_000n
+const LOG_BATCH = 4
+
+/** Splits [fromBlock, toBlock] into inclusive windows of at most `size` blocks, newest last. */
+export function blockWindows(
+  fromBlock: bigint,
+  toBlock: bigint,
+  size = LOG_RANGE_LIMIT
+): Array<{ fromBlock: bigint; toBlock: bigint }> {
+  const windows: Array<{ fromBlock: bigint; toBlock: bigint }> = []
+  for (let start = fromBlock; start <= toBlock; start += size) {
+    const end = start + size - 1n
+    windows.push({ fromBlock: start, toBlock: end < toBlock ? end : toBlock })
+  }
+  return windows
+}
+
 export async function readRecentSkewBookEvents(
   lookbackBlocks = 8_000n
 ): Promise<OnChainTapeItem[]> {
   try {
     const latest = await sepoliaPublicClient.getBlockNumber()
-    const fromBlock = latest > lookbackBlocks ? latest - lookbackBlocks : 0n
-    const addresses = unichainSepoliaDeployment.tiers.map((t) => t.hook)
-    const tierByHook = new Map(
-      unichainSepoliaDeployment.tiers.map((t) => [t.hook.toLowerCase(), t.key])
-    )
-    const weth0 = unichainSepoliaDeployment.wethIsCurrency0
-
-    const [swaps, tunes, deposits, withdraws] = await Promise.all([
-      sepoliaPublicClient.getLogs({
-        address: addresses,
-        event: SWAP_SKEWED_EVENT,
-        fromBlock,
-        toBlock: latest,
-      }),
-      sepoliaPublicClient.getLogs({
-        address: addresses,
-        event: PARAMS_TUNED_EVENT,
-        fromBlock,
-        toBlock: latest,
-      }),
-      sepoliaPublicClient.getLogs({
-        address: addresses,
-        event: DEPOSITED_EVENT,
-        fromBlock,
-        toBlock: latest,
-      }),
-      sepoliaPublicClient.getLogs({
-        address: addresses,
-        event: WITHDRAWN_EVENT,
-        fromBlock,
-        toBlock: latest,
-      }),
-    ])
-
-    const items: OnChainTapeItem[] = []
-    for (const ev of swaps) {
-      const tierKey = tierByHook.get(ev.address.toLowerCase()) ?? "balanced"
-      const soldWeth = ev.args.zeroForOne === weth0
-      const ethAmt = Number(soldWeth ? ev.args.amountIn : ev.args.amountOut) / 1e18
-      const usdcAmt = Number(soldWeth ? ev.args.amountOut : ev.args.amountIn) / 1e6
-      items.push({
-        id: `${ev.transactionHash}-${ev.logIndex}`,
-        kind: "Swap",
-        tierKey,
-        blockNumber: ev.blockNumber,
-        txHash: ev.transactionHash,
-        spreadBps: Number(ev.args.effectiveSpreadBps),
-        sigmaBps: Number(ev.args.sigmaBps),
-        usedFallback: Boolean(ev.args.usedFallbackOracle),
-        summary: `${soldWeth ? "Sell" : "Buy"} ${ethAmt.toFixed(3)} mWETH <-> ${usdcAmt.toFixed(2)} mUSDC (${Number(ev.args.effectiveSpreadBps) >= 0 ? "+" : ""}${ev.args.effectiveSpreadBps} bps)`,
-      })
-    }
-    for (const ev of tunes) {
-      const tierKey = tierByHook.get(ev.address.toLowerCase()) ?? "balanced"
-      items.push({
-        id: `${ev.transactionHash}-${ev.logIndex}`,
-        kind: "Tune",
-        tierKey,
-        blockNumber: ev.blockNumber,
-        txHash: ev.transactionHash,
-        summary: `${ev.args.viaSignedIntent ? "Signed Intent" : "Curator"} tuned gamma=${(Number(ev.args.gammaBps) / 10000).toFixed(2)}, base=${ev.args.baseSpreadBps} bps`,
-      })
-    }
-    for (const ev of deposits) {
-      const tierKey = tierByHook.get(ev.address.toLowerCase()) ?? "balanced"
-      const wethAmt = Number(weth0 ? ev.args.amount0 : ev.args.amount1) / 1e18
-      const usdcAmt = Number(weth0 ? ev.args.amount1 : ev.args.amount0) / 1e6
-      items.push({
-        id: `${ev.transactionHash}-${ev.logIndex}`,
-        kind: "Deposit",
-        tierKey,
-        blockNumber: ev.blockNumber,
-        txHash: ev.transactionHash,
-        summary: `LP Deposit ${wethAmt.toFixed(2)} mWETH + ${usdcAmt.toFixed(0)} mUSDC`,
-      })
-    }
-    for (const ev of withdraws) {
-      const tierKey = tierByHook.get(ev.address.toLowerCase()) ?? "balanced"
-      const wethAmt = Number(weth0 ? ev.args.amount0 : ev.args.amount1) / 1e18
-      const usdcAmt = Number(weth0 ? ev.args.amount1 : ev.args.amount0) / 1e6
-      items.push({
-        id: `${ev.transactionHash}-${ev.logIndex}`,
-        kind: "Withdraw",
-        tierKey,
-        blockNumber: ev.blockNumber,
-        txHash: ev.transactionHash,
-        summary: `LP Exit ${wethAmt.toFixed(2)} mWETH + ${usdcAmt.toFixed(0)} mUSDC`,
-      })
-    }
-
-    return items
-      .sort((a, b) => Number(b.blockNumber - a.blockNumber))
-      .slice(0, 25)
+    const fromBlock = latest > lookbackBlocks ? latest - lookbackBlocks + 1n : 0n
+    return (await readSkewBookEventsBetween(fromBlock, latest)).slice(0, 25)
   } catch {
     return []
   }
+}
+
+/**
+ * Every pool event in [fromBlock, toBlock], newest first. Throws if any window fails, so a
+ * caller that scans incrementally can retry the same range instead of skipping it.
+ */
+export async function readSkewBookEventsBetween(
+  fromBlock: bigint,
+  toBlock: bigint
+): Promise<OnChainTapeItem[]> {
+  const addresses = unichainSepoliaDeployment.tiers.map((t) => t.hook)
+  const tierByHook = new Map(
+    unichainSepoliaDeployment.tiers.map((t) => [t.hook.toLowerCase(), t.key])
+  )
+  const weth0 = unichainSepoliaDeployment.wethIsCurrency0
+
+  // One request per window for all four events, since the RPC caps the range per request,
+  // and at most LOG_BATCH windows in flight because it rate-limits bursts.
+  const windows = blockWindows(fromBlock, toBlock)
+  const logs = []
+  for (let i = 0; i < windows.length; i += LOG_BATCH) {
+    const batch = await Promise.all(
+      windows.slice(i, i + LOG_BATCH).map((window) =>
+        sepoliaPublicClient.getLogs({
+          address: addresses,
+          events: [SWAP_SKEWED_EVENT, PARAMS_TUNED_EVENT, DEPOSITED_EVENT, WITHDRAWN_EVENT],
+          ...window,
+        })
+      )
+    )
+    logs.push(...batch.flat())
+  }
+  const swaps = logs.filter((l) => l.eventName === "SwapSkewed")
+  const tunes = logs.filter((l) => l.eventName === "ParamsTuned")
+  const deposits = logs.filter((l) => l.eventName === "Deposited")
+  const withdraws = logs.filter((l) => l.eventName === "Withdrawn")
+
+  const items: OnChainTapeItem[] = []
+  for (const ev of swaps) {
+    const tierKey = tierByHook.get(ev.address.toLowerCase()) ?? "balanced"
+    const soldWeth = ev.args.zeroForOne === weth0
+    const ethAmt = Number(soldWeth ? ev.args.amountIn : ev.args.amountOut) / 1e18
+    const usdcAmt = Number(soldWeth ? ev.args.amountOut : ev.args.amountIn) / 1e6
+    items.push({
+      id: `${ev.transactionHash}-${ev.logIndex}`,
+      kind: "Swap",
+      tierKey,
+      blockNumber: ev.blockNumber,
+      txHash: ev.transactionHash,
+      spreadBps: Number(ev.args.effectiveSpreadBps),
+      sigmaBps: Number(ev.args.sigmaBps),
+      usedFallback: Boolean(ev.args.usedFallbackOracle),
+      summary: `${soldWeth ? "Sell" : "Buy"} ${ethAmt.toFixed(3)} mWETH <-> ${usdcAmt.toFixed(2)} mUSDC (${Number(ev.args.effectiveSpreadBps) >= 0 ? "+" : ""}${ev.args.effectiveSpreadBps} bps)`,
+    })
+  }
+  for (const ev of tunes) {
+    const tierKey = tierByHook.get(ev.address.toLowerCase()) ?? "balanced"
+    items.push({
+      id: `${ev.transactionHash}-${ev.logIndex}`,
+      kind: "Tune",
+      tierKey,
+      blockNumber: ev.blockNumber,
+      txHash: ev.transactionHash,
+      summary: `${ev.args.viaSignedIntent ? "Signed Intent" : "Curator"} tuned gamma=${(Number(ev.args.gammaBps) / 10000).toFixed(2)}, base=${ev.args.baseSpreadBps} bps`,
+    })
+  }
+  for (const ev of deposits) {
+    const tierKey = tierByHook.get(ev.address.toLowerCase()) ?? "balanced"
+    const wethAmt = Number(weth0 ? ev.args.amount0 : ev.args.amount1) / 1e18
+    const usdcAmt = Number(weth0 ? ev.args.amount1 : ev.args.amount0) / 1e6
+    items.push({
+      id: `${ev.transactionHash}-${ev.logIndex}`,
+      kind: "Deposit",
+      tierKey,
+      blockNumber: ev.blockNumber,
+      txHash: ev.transactionHash,
+      summary: `LP Deposit ${wethAmt.toFixed(2)} mWETH + ${usdcAmt.toFixed(0)} mUSDC`,
+    })
+  }
+  for (const ev of withdraws) {
+    const tierKey = tierByHook.get(ev.address.toLowerCase()) ?? "balanced"
+    const wethAmt = Number(weth0 ? ev.args.amount0 : ev.args.amount1) / 1e18
+    const usdcAmt = Number(weth0 ? ev.args.amount1 : ev.args.amount0) / 1e6
+    items.push({
+      id: `${ev.transactionHash}-${ev.logIndex}`,
+      kind: "Withdraw",
+      tierKey,
+      blockNumber: ev.blockNumber,
+      txHash: ev.transactionHash,
+      summary: `LP Exit ${wethAmt.toFixed(2)} mWETH + ${usdcAmt.toFixed(0)} mUSDC`,
+    })
+  }
+
+  return items.sort((a, b) => Number(b.blockNumber - a.blockNumber))
 }
 
 export function buildTuneIntentTypedData(

@@ -14,8 +14,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Slider } from "@/components/ui/slider"
-import { DEMO_TOAST_ID, useDemoState } from "@/lib/desk-state"
+import { ACTION_TOAST_ID, useDesk } from "@/lib/desk-state"
 import {
   MAX_ETH_SHARE_PCT,
   MIN_ETH_SHARE_PCT,
@@ -74,7 +75,7 @@ function Quote({
       )}
     >
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="font-mono text-base font-semibold tabular-nums sm:text-xl">
+      <dd className="text-base tabular-nums sm:text-xl">
         {formatUsd(price)}
       </dd>
       <dd className={cn("text-xs", TONE_CLASS[tone])}>{note}</dd>
@@ -143,7 +144,7 @@ function PriceTrack({ lean, easing }: { lean: LeanView; easing: boolean }) {
           </span>
         </div>
         <div className="absolute inset-y-1 left-1/2 w-px bg-foreground" />
-        <span className="absolute bottom-full left-1/2 -translate-x-1/2 translate-y-1 text-xs font-medium whitespace-nowrap">
+        <span className="absolute bottom-full left-1/2 -translate-x-1/2 translate-y-1 text-xs whitespace-nowrap">
           Fair price
         </span>
       </div>
@@ -155,34 +156,50 @@ function PriceTrack({ lean, easing }: { lean: LeanView; easing: boolean }) {
   )
 }
 
-function BalanceControl({ lean }: { lean: LeanView }) {
-  const { setEthShare } = useDemoState()
+/** What the vault holds, as a draggable control in Demo and a read-only bar on the real pools. */
+function BalanceControl({ lean, interactive }: { lean: LeanView; interactive: boolean }) {
+  const { demo } = useDesk()
   const ethShare = Math.round(lean.ethSharePct)
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-4 text-sm">
         <span>
-          <span className="font-medium">ETH</span>{" "}
-          <span className="font-mono tabular-nums">{ethShare}%</span>
+          ETH <span className="tabular-nums">{ethShare}%</span>
         </span>
         <span className="text-xs text-muted-foreground">What the vault holds</span>
         <span>
-          <span className="font-mono tabular-nums">{100 - ethShare}%</span>{" "}
-          <span className="font-medium">USDC</span>
+          <span className="tabular-nums">{100 - ethShare}%</span> USDC
         </span>
       </div>
-      <Slider
-        size="lg"
-        min={MIN_ETH_SHARE_PCT}
-        max={MAX_ETH_SHARE_PCT}
-        step={1}
-        value={[ethShare]}
-        onValueChange={([next]) => setEthShare(next)}
-        aria-label="Share of the vault held in ETH"
-        aria-valuetext={`${ethShare}% ETH, ${100 - ethShare}% USDC`}
-      />
-      <div className="flex justify-between gap-4 font-mono text-xs text-muted-foreground tabular-nums">
+      {interactive ? (
+        <Slider
+          size="lg"
+          min={MIN_ETH_SHARE_PCT}
+          max={MAX_ETH_SHARE_PCT}
+          step={1}
+          value={[ethShare]}
+          onValueChange={([next]) => demo.setEthShare(next)}
+          aria-label="Share of the vault held in ETH"
+          aria-valuetext={`${ethShare}% ETH, ${100 - ethShare}% USDC`}
+        />
+      ) : (
+        <div
+          role="meter"
+          aria-label="Share of the vault held in ETH"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={ethShare}
+          aria-valuetext={`${ethShare}% ETH, ${100 - ethShare}% USDC`}
+          className="relative h-1.5 overflow-hidden rounded-full bg-muted"
+        >
+          <div
+            className="absolute inset-0 origin-left rounded-full bg-chart-2 transition-transform duration-700 ease-out motion-reduce:transition-none"
+            style={{ transform: `scaleX(${lean.ethSharePct / 100})` }}
+          />
+        </div>
+      )}
+      <div className="flex justify-between gap-4 text-xs text-muted-foreground tabular-nums">
         <span>{lean.ethAmount.toFixed(2)} ETH</span>
         <span>{formatUsd(lean.usdcAmount, 0)}</span>
       </div>
@@ -191,21 +208,21 @@ function BalanceControl({ lean }: { lean: LeanView }) {
 }
 
 function useLeanActions() {
-  const { simulateSelloff, reset } = useDemoState()
+  const { demo } = useDesk()
   return {
     reset: () => {
-      reset()
-      toast.info("Demo reset to its starting balance.", { id: DEMO_TOAST_ID })
+      demo.stress("reset")
+      toast.info("Demo reset to its starting balance.", { id: ACTION_TOAST_ID })
     },
     selloff: () => {
-      if (!simulateSelloff()) {
+      if (!demo.stress("toxic-sell")) {
         toast.info("The demo wallet has no ETH left to sell. Reset to start again.", {
-          id: DEMO_TOAST_ID,
+          id: ACTION_TOAST_ID,
         })
         return
       }
-      toast.success(`Three traders each sold 2 ETH into the vault. Watch the prices lean.`, {
-        id: DEMO_TOAST_ID,
+      toast.success("Three traders each sold 2 ETH into the vault. Watch the prices lean.", {
+        id: ACTION_TOAST_ID,
       })
     },
   }
@@ -213,37 +230,61 @@ function useLeanActions() {
 
 /**
  * The core idea, made draggable: change what the vault holds and watch both of the
- * pool's prices lean away from the fair price.
+ * pool's prices lean away from the fair price. On the real pools it is read-only.
  */
 export function PriceLean({
   variant = "full",
+  source = "active",
   className,
 }: {
   variant?: "full" | "strip"
+  /** "demo" always shows the Demo pool (the landing page); "active" follows the mode. */
+  source?: "active" | "demo"
   className?: string
 }) {
-  const { lean, easing } = useDemoState()
+  const { mode, pool, demoPool, easing } = useDesk()
   const { selloff, reset } = useLeanActions()
+  const shown = source === "demo" ? demoPool : pool
+  const interactive = source === "demo" || mode === "demo"
+
+  if (!shown) {
+    return (
+      <Card size="sm" className={className}>
+        <CardContent className="flex flex-col gap-4" aria-busy>
+          <Skeleton className="h-5 w-3/4" />
+          <Skeleton className="h-1.5 w-full" />
+          <Skeleton className="h-14 w-full" />
+        </CardContent>
+      </Card>
+    )
+  }
+  const { lean } = shown
 
   if (variant === "strip") {
     return (
       <Card size="sm" className={className}>
         <CardContent className="flex flex-col gap-4">
-          <p aria-live="polite" className="text-sm font-medium text-pretty">
+          <p aria-live="polite" className="text-sm text-pretty">
             {lean.sentence}
           </p>
-          <BalanceControl lean={lean} />
+          <BalanceControl lean={lean} interactive={interactive} />
           <Quotes lean={lean} />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button variant="outline" size="sm" onClick={selloff}>
-              <TrendingDownIcon data-icon="inline-start" />
-              Simulate a sell-off
-            </Button>
-            <Button variant="ghost" size="sm" onClick={reset}>
-              <RotateCcwIcon data-icon="inline-start" />
-              Reset
-            </Button>
-          </div>
+          {interactive ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Button variant="outline" size="sm" onClick={selloff}>
+                <TrendingDownIcon data-icon="inline-start" />
+                Simulate a sell-off
+              </Button>
+              <Button variant="ghost" size="sm" onClick={reset}>
+                <RotateCcwIcon data-icon="inline-start" />
+                Reset
+              </Button>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Read from the pool on Unichain Sepolia. Drag the balance in Demo mode.
+            </p>
+          )}
         </CardContent>
       </Card>
     )
@@ -264,10 +305,10 @@ export function PriceLean({
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-8">
-        <BalanceControl lean={lean} />
+        <BalanceControl lean={lean} interactive={interactive} />
         <PriceTrack lean={lean} easing={easing} />
         <Quotes lean={lean} />
-        <p aria-live="polite" className="text-base font-medium text-pretty">
+        <p aria-live="polite" className="text-base text-pretty">
           {lean.sentence}
         </p>
       </CardContent>

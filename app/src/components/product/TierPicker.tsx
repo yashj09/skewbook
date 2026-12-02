@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/field"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import type { TierKey } from "@/generated/deployments"
-import { useDemoState } from "@/lib/desk-state"
+import { useDesk } from "@/lib/desk-state"
 import {
   TIER_COPY,
   TIER_ORDER,
@@ -33,15 +33,15 @@ function ReplayFigures({ tierKey }: { tierKey: TierKey }) {
     <dl className="mt-1 flex flex-col gap-1 text-sm">
       <div className="flex items-baseline justify-between gap-4">
         <dt className="text-muted-foreground">Sell-off week against holding</dt>
-        <dd className="font-mono tabular-nums">{formatSignedUsd(replay.selloffVsHoldUsd)}</dd>
+        <dd className="tabular-nums">{formatSignedUsd(replay.selloffVsHoldUsd)}</dd>
       </div>
       <div className="flex items-baseline justify-between gap-4">
         <dt className="text-muted-foreground">Rally week against holding</dt>
-        <dd className="font-mono tabular-nums">{formatSignedUsd(replay.rallyVsHoldUsd)}</dd>
+        <dd className="tabular-nums">{formatSignedUsd(replay.rallyVsHoldUsd)}</dd>
       </div>
       <div className="flex items-baseline justify-between gap-4">
         <dt className="text-muted-foreground">Manual rebalances</dt>
-        <dd className="font-mono tabular-nums">{replay.manualRebalances}</dd>
+        <dd className="tabular-nums">{replay.manualRebalances}</dd>
       </div>
     </dl>
   )
@@ -63,7 +63,7 @@ export function TierPicker({
   replay?: boolean
   className?: string
 }) {
-  const { tierKey, setTierKey } = useDemoState()
+  const { tierKey, setTierKey } = useDesk()
   const id = React.useId()
 
   return (

@@ -84,7 +84,7 @@ function Hero() {
             </p>
             <Actions />
           </div>
-          <PriceLean className="vl-hero__lean" />
+          <PriceLean source="demo" className="vl-hero__lean" />
         </div>
         <PointField
           className="vl-field"

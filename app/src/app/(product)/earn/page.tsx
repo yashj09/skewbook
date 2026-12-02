@@ -1,18 +1,19 @@
 import type { Metadata } from "next"
-import { FlaskConicalIcon } from "lucide-react"
 
+import { FaucetCard } from "@/components/product/FaucetCard"
 import { LiquidityCard } from "@/components/product/LiquidityCard"
 import { PositionCard } from "@/components/product/PositionCard"
 import { TierPicker } from "@/components/product/TierPicker"
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
 import { buildReplayNote, formatSignedUsd, formatUsd } from "@/lib/product-view"
 
-export const metadata: Metadata = { title: "Earn" }
+export const metadata: Metadata = {
+  title: "Earn",
+  description: "Deposit ETH and USDC into a pool that rebalances itself, and withdraw at any time.",
+}
 
 function Money({ value, signed = false }: { value: number; signed?: boolean }) {
   return (
-    <span className="font-mono text-foreground tabular-nums">
+    <span className="text-foreground tabular-nums">
       {signed ? formatSignedUsd(value) : formatUsd(value)}
     </span>
   )
@@ -41,11 +42,9 @@ function ReplayNote() {
 
 export default function EarnPage() {
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex max-w-2xl flex-col gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight text-balance">
-          Earn on ETH and USDC without re-centring
-        </h1>
+    <div className="rise-in flex flex-col gap-8">
+      <div className="flex max-w-2xl flex-col gap-3">
+        <h1 className="text-3xl">Earn on ETH and USDC without re-centring</h1>
         <p className="text-base text-pretty text-muted-foreground">
           Each pool leans its price away from whichever token it holds too much of, so traders
           rebalance it for you. Pick how hard it leans, then deposit.
@@ -61,24 +60,10 @@ export default function EarnPage() {
         <ReplayNote />
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,22rem)] lg:gap-10">
+      <div className="grid items-start gap-6 lg:grid-cols-2 lg:gap-10 xl:grid-cols-3">
         <LiquidityCard />
-        <div className="flex min-w-0 flex-col gap-6">
-          <PositionCard />
-          <Alert role="note">
-            <FlaskConicalIcon />
-            <AlertTitle>Test tokens for Testnet</AlertTitle>
-            <AlertDescription>
-              Testnet mode comes with a faucet for test ETH and USDC. It switches on with
-              Testnet. Demo already holds a funded wallet.
-            </AlertDescription>
-            <AlertAction>
-              <Button variant="outline" size="sm" disabled>
-                Claim
-              </Button>
-            </AlertAction>
-          </Alert>
-        </div>
+        <PositionCard />
+        <FaucetCard />
       </div>
     </div>
   )

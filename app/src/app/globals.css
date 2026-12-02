@@ -242,6 +242,17 @@
   background-color: var(--primary-hi);
 }
 
+/* Option sets: the chosen option is a surface step with a lime hairline; the rest sit muted. */
+[data-slot="toggle-group-item"][data-state="off"] {
+  color: var(--muted-foreground);
+}
+
+[data-slot="toggle-group-item"][data-state="on"] {
+  background-color: var(--secondary);
+  color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
 /* The chosen pool is marked by its radio and an outline, never by a tinted signal fill. */
 [data-slot="field-label"]:has([role="radio"][aria-checked="true"]) {
   background-color: var(--accent);

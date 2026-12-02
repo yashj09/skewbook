@@ -7,7 +7,7 @@ import { TopNav } from "@/components/site/TopNav"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Web3Provider } from "@/components/web3-provider"
-import { DemoStateProvider } from "@/lib/desk-state"
+import { DeskProvider } from "@/lib/desk-state"
 import { cn } from "@/lib/utils"
 
 // SHRP is Geologica's sharpness axis: 100 on headings, 0 on body text.
@@ -51,14 +51,14 @@ export default function RootLayout({
       <body>
         <Web3Provider>
           <TooltipProvider>
-            <DemoStateProvider>
+            <DeskProvider>
               <div className="flex min-h-svh flex-col">
                 <TopNav />
                 {children}
                 <SiteFooter />
               </div>
               <Toaster position="bottom-center" />
-            </DemoStateProvider>
+            </DeskProvider>
           </TooltipProvider>
         </Web3Provider>
       </body>
