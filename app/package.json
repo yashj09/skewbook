@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "gen": "tsx scripts/gen-contracts.ts",
+    "gen:points": "tsx scripts/gen-replay-points.ts",
     "check": "pnpm gen && git diff --exit-code -- src/generated && pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },
   "dependencies": {
