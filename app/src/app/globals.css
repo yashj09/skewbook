@@ -15,6 +15,8 @@
     --color-sidebar-primary: var(--sidebar-primary);
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar: var(--sidebar);
+    --color-positive: var(--positive);
+    --color-caution: var(--caution);
     --color-chart-5: var(--chart-5);
     --color-chart-4: var(--chart-4);
     --color-chart-3: var(--chart-3);
@@ -146,6 +148,9 @@
   --ring: #3b82f6;
   --chart-1: #059669;
   --chart-3: #d97706;
+  /* Status text: a price better / worse than usual for the trader. Both pass 4.5:1 on card and background. */
+  --positive: #047857;
+  --caution: #b45309;
 }
 
 .dark {
@@ -164,6 +169,8 @@
   --ring: #60a5fa;
   --chart-1: #10b981;
   --chart-3: #f59e0b;
+  --positive: #34d399;
+  --caution: #fbbf24;
 }
 
 .tabular-nums {
