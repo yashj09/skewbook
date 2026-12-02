@@ -330,8 +330,8 @@ function TuneCard({ pool, roles }: { pool: PoolView; roles: PoolRoles | null }) 
         <p className="text-xs text-pretty text-muted-foreground" aria-live="polite">
           {blocked ??
             (changed
-              ? "Every change is checked against the limits before it takes effect."
-              : "Move a slider to draft a change.")}
+              ? "Every change is checked against the limits before it takes effect"
+              : "Move a slider to draft a change")}
         </p>
       </CardFooter>
     </Card>

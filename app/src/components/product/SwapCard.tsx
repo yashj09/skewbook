@@ -308,8 +308,8 @@ function SwapForm({ pool, className }: { pool: PoolView; className?: string }) {
 
   const walletLine = !testnet ? (
     <>
-      Demo wallet: <span className="tabular-nums">{walletEth.toFixed(2)}</span> ETH,{" "}
-      <span className="tabular-nums">{formatUsd(walletUsdc, 0)}</span> USDC
+      Demo wallet: <span className="tabular-nums">{walletEth.toFixed(4)}</span> ETH,{" "}
+      <span className="tabular-nums">{formatUsd(walletUsdc)}</span> USDC
     </>
   ) : wallet.connected ? (
     <>
@@ -317,7 +317,7 @@ function SwapForm({ pool, className }: { pool: PoolView; className?: string }) {
       <span className="tabular-nums">{formatUsd(walletUsdc, 2)}</span> USDC
     </>
   ) : (
-    "Connect a wallet to trade on Unichain Sepolia."
+    "Connect a wallet to trade on Unichain Sepolia"
   )
 
   return (

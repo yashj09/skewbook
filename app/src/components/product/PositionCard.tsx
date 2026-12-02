@@ -15,7 +15,7 @@ export function PositionCard({ className }: { className?: string }) {
     <Card className={className}>
       <CardHeader>
         <CardTitle>Your position</CardTitle>
-        <CardDescription>In the {TIER_COPY[tierKey].name} pool.</CardDescription>
+        <CardDescription>In the {TIER_COPY[tierKey].name} pool</CardDescription>
       </CardHeader>
       <CardContent aria-live="polite">
         {!position ? (

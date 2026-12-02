@@ -163,7 +163,7 @@ export function ActivityTable() {
     <div className="flex flex-col gap-4">
       <Rows rows={rows} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground tabular-nums">Read from {span}.</p>
+        <p className="text-xs text-muted-foreground tabular-nums">Read from {span}</p>
         {earlier}
       </div>
     </div>

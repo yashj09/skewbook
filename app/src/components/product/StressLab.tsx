@@ -86,7 +86,7 @@ export function StressLab() {
                 aria-label="Lean strength"
                 aria-valuetext={(gamma / 10_000).toFixed(2)}
               />
-              <FieldDescription>How far the price leans for the same imbalance.</FieldDescription>
+              <FieldDescription>How far the price leans for the same imbalance</FieldDescription>
             </Field>
             <Field>
               <div className="flex items-baseline justify-between gap-4">
@@ -103,7 +103,7 @@ export function StressLab() {
                 aria-label="Market volatility"
                 aria-valuetext={formatPct(sigma / 100)}
               />
-              <FieldDescription>A choppier market widens the spread and the lean.</FieldDescription>
+              <FieldDescription>A choppier market widens the spread and the lean</FieldDescription>
             </Field>
           </FieldGroup>
         </CardContent>

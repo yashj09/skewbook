@@ -110,7 +110,8 @@ function WeekPanel({
               tickLine={false}
               axisLine={false}
               tickMargin={8}
-              interval={0}
+              interval="preserveStartEnd"
+              minTickGap={6}
               tickFormatter={(d: string) => (d === "0" ? "Start" : d === "7" ? "Day 7" : d)}
             />
             <YAxis

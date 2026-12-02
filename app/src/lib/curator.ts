@@ -31,22 +31,22 @@ export type TunableKey = keyof ReturnType<typeof tuneRanges>
 export const TUNE_COPY: Record<TunableKey, { label: string; hint: string; format: (v: number) => string }> = {
   gammaBps: {
     label: "Lean strength",
-    hint: "How far the price leans for the same imbalance.",
+    hint: "How far the price leans for the same imbalance",
     format: (v) => (v / 10_000).toFixed(2),
   },
   baseSpreadBps: {
     label: "Resting spread",
-    hint: "What each side pays while the vault is balanced.",
+    hint: "What each side pays while the vault is balanced",
     format: (v) => formatPct(v / 100),
   },
   maxShiftBps: {
     label: "Furthest from fair",
-    hint: "The most the price may lean away from the fair price.",
+    hint: "The most the price may lean away from the fair price",
     format: (v) => formatPct(v / 100),
   },
   maxSwapFractionBps: {
     label: "One trade's share of the vault",
-    hint: "The largest part of the vault a single trade may take.",
+    hint: "The largest part of the vault a single trade may take",
     format: (v) => formatPct(v / 100, 0),
   },
 }
