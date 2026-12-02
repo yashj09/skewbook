@@ -2,12 +2,13 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* The dark-only themes count as dark, so components' dark: variants apply under them. */
-@custom-variant dark (&:is(.dark *, [data-theme="dusk"] *, [data-theme="vantage"] *));
+/* Vantage is dark-only; <html> carries .dark so components' dark: variants apply. */
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: var(--font-sans);
+    --font-mono: var(--font-mono);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,296 +49,166 @@
     --radius-2xl: calc(var(--radius) * 1.8);
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
+    /* One type scale for the landing and the product (the landing reads the same --type-* steps). */
+    --text-xs: var(--type-xs);
+    --text-xs--line-height: 1.4;
+    --text-sm: var(--type-sm);
+    --text-sm--line-height: 1.5;
+    --text-base: var(--type-md);
+    --text-base--line-height: 1.6;
+    --text-lg: var(--type-lg);
+    --text-lg--line-height: 1.4;
+    --text-xl: var(--type-xl);
+    --text-xl--line-height: 1.25;
+    --text-2xl: var(--type-figure-sm);
+    --text-2xl--line-height: 1.1;
+    --text-3xl: var(--type-page);
+    --text-3xl--line-height: 1.05;
+    --text-4xl: var(--type-section);
+    --text-4xl--line-height: 1.04;
+    /* Geologica in this theme: labels and figures sit at 400, body at 300, nothing heavier than 500. */
+    --font-weight-medium: 400;
+    --font-weight-semibold: 500;
+    --font-weight-bold: 500;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Vantage, from Hallmark's vantage.md: blue-black ground, light sharp-cornered type, hairline
+   frames with corner ticks, pale steel ink, one lime signal for what is live or measured. */
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: #2a78d6;
-    --chart-2: #eb6834;
-    --chart-3: #1baf7a;
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
-}
+    color-scheme: dark;
+    --type-xs: 0.8125rem;
+    --type-sm: 0.9375rem;
+    --type-md: 1.0625rem;
+    --type-lg: 1.25rem;
+    --type-xl: 1.5625rem;
+    --type-figure-sm: clamp(1.75rem, 1vw + 1.4rem, 2.25rem);
+    --type-page: clamp(2.125rem, 1.6vw + 1.5rem, 3rem);
+    --type-section: clamp(2.25rem, 2vw + 1.4rem, 3.25rem);
+    --type-display: clamp(2.5rem, 3.6vw + 1rem, 4.75rem);
+    --type-figure: clamp(2.5rem, 2vw + 1.5rem, 3.75rem);
+    --type-lead: clamp(1.0625rem, 0.35vw + 0.95rem, 1.25rem);
+    --type-title: clamp(1.25rem, 0.6vw + 1rem, 1.5rem);
 
-.dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: #3987e5;
-    --chart-2: #d95926;
-    --chart-3: #199e70;
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --background: oklch(13.5% 0.012 235);
+    --foreground: oklch(95% 0.006 230);
+    --card: oklch(17% 0.014 235);
+    --card-foreground: var(--foreground);
+    --popover: oklch(21% 0.016 235);
+    --popover-foreground: var(--foreground);
+    --primary: oklch(89% 0.19 126);
+    --primary-foreground: oklch(19% 0.04 126);
+    --primary-hi: oklch(93% 0.17 126);
+    --secondary: oklch(21% 0.016 235);
+    --secondary-foreground: var(--foreground);
+    --muted: oklch(17% 0.014 235);
+    --muted-foreground: oklch(70% 0.016 230);
+    --accent: oklch(21% 0.016 235);
+    --accent-foreground: var(--foreground);
+    --destructive: oklch(72% 0.15 25);
+    --border: oklch(27% 0.014 235);
+    --input: oklch(50% 0.016 235);
+    --ring: oklch(89% 0.19 126);
+    --chart-1: oklch(89% 0.19 126);
+    --chart-2: oklch(70% 0.04 232);
+    --chart-3: oklch(96% 0.02 215);
+    --chart-4: oklch(58% 0.05 240);
+    --chart-5: oklch(82% 0.012 230);
+    /* Lime marks what is found, live or favourable. A quiet amber (the theme's sodium
+       colourway) marks the price that costs more. */
+    --positive: oklch(89% 0.19 126);
+    --caution: oklch(82% 0.11 70);
+    --radius: 0.18rem;
+    --sidebar: oklch(17% 0.014 235);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: oklch(89% 0.19 126);
+    --sidebar-primary-foreground: oklch(19% 0.04 126);
+    --sidebar-accent: oklch(21% 0.016 235);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: oklch(27% 0.014 235);
+    --sidebar-ring: oklch(89% 0.19 126);
+    /* The theme names no monospace: figures are tabular Geologica. */
+    --font-sans: var(--font-vantage), ui-sans-serif, system-ui, sans-serif;
+    --font-mono: var(--font-vantage), ui-sans-serif, system-ui, sans-serif;
+    --font-display: var(--font-vantage), ui-sans-serif, system-ui, sans-serif;
+    --rule-2: oklch(34% 0.016 235);
+    --tick: 10px;
+    --ease-vantage: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    }
-  body {
-    @apply bg-background text-foreground;
-    }
-  button:not(:disabled), [role="button"]:not(:disabled) {
-    cursor: pointer;
-    }
+  }
   html {
     @apply font-sans;
-    }
-}
-:root {
-  --background: #f6f8fc;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: var(--foreground);
-  --primary: #2563eb;
-  --primary-foreground: #ffffff;
-  --muted: #eef2f7;
-  --muted-foreground: #475569;
-  --accent: #e0ebff;
-  --accent-foreground: #1d4ed8;
-  --border: #dbe2ee;
-  --input: var(--border);
-  --ring: #3b82f6;
-  --chart-1: #059669;
-  --chart-3: #d97706;
-  /* Status text: a price better / worse than usual for the trader. Both pass 4.5:1 on card and background. */
-  --positive: #047857;
-  --caution: #b45309;
-}
-
-.dark {
-  --background: #080c14;
-  --foreground: #f1f5f9;
-  --card: #0e1522;
-  --card-foreground: var(--foreground);
-  --primary: #60a5fa;
-  --primary-foreground: #081224;
-  --muted: #141d2e;
-  --muted-foreground: #94a3b8;
-  --accent: #1b2840;
-  --accent-foreground: #bfdbfe;
-  --border: #1e2a3f;
-  --input: #1e2a3f;
-  --ring: #60a5fa;
-  --chart-1: #10b981;
-  --chart-3: #f59e0b;
-  --positive: #34d399;
-  --caution: #fbbf24;
+    scrollbar-color: var(--muted-foreground) var(--background);
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-weight: 300;
+    font-variation-settings: "SHRP" 0;
+  }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 30%, transparent);
+    color: var(--foreground);
+  }
+  a:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/*
- * Theme skins for /t/<theme>. Hybrid is the :root / .dark tokens above.
- * Dusk and Vantage are dark-only: every shadcn variable is set, so the light/dark class
- * does not matter. Values come from Hallmark's dusk.md and vantage.md Tokens blocks.
- * The selector also matches <html>, which ThemeRoot tags so portals (tooltips) match.
- */
-
-/* Hybrid: only the field outline is strengthened so inputs meet 3:1 against their surface. */
-[data-theme="hybrid"] {
-  --input: #7686a0;
+/* The page grid the landing uses (.vl-container): 1360px, with 16/24/64px gutters. */
+.site-container {
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding-inline: 16px;
 }
 
-.dark [data-theme="hybrid"] {
-  --input: #5b6b86;
+@media (min-width: 40rem) {
+  .site-container {
+    padding-inline: 24px;
+  }
 }
 
-/* Dusk: slate, smoked glass with a lit top edge, one periwinkle signal and one apricot. */
-html[data-theme="dusk"],
-[data-theme="dusk"] {
-  color-scheme: dark;
-  --background: oklch(17.5% 0.014 268);
-  --foreground: oklch(96% 0.006 75);
-  --card: oklch(21% 0.016 268);
-  --card-foreground: var(--foreground);
-  --popover: oklch(25% 0.017 268);
-  --popover-foreground: var(--foreground);
-  --primary: oklch(77% 0.1 274);
-  --primary-foreground: oklch(19% 0.035 274);
-  --primary-hi: oklch(84% 0.085 274);
-  --secondary: oklch(25% 0.017 268);
-  --secondary-foreground: var(--foreground);
-  --muted: oklch(21% 0.016 268);
-  --muted-foreground: oklch(72% 0.016 262);
-  --accent: oklch(27% 0.02 268);
-  --accent-foreground: var(--foreground);
-  --destructive: oklch(72% 0.14 25);
-  --border: oklch(100% 0 0 / 0.09);
-  --input: oklch(52% 0.02 266);
-  --ring: oklch(80% 0.1 274);
-  --chart-1: oklch(77% 0.1 274);
-  --chart-2: oklch(83% 0.095 62);
-  --chart-3: oklch(70% 0.12 330);
-  --chart-4: oklch(72% 0.016 262);
-  --chart-5: oklch(85% 0.01 262);
-  /* Periwinkle means done and favourable; apricot means open, waiting or owed. */
-  --positive: oklch(84% 0.085 274);
-  --caution: oklch(83% 0.095 62);
-  --radius: 0.8rem;
-  --sidebar: oklch(21% 0.016 268);
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: oklch(77% 0.1 274);
-  --sidebar-primary-foreground: oklch(19% 0.035 274);
-  --sidebar-accent: oklch(27% 0.02 268);
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: oklch(100% 0 0 / 0.09);
-  --sidebar-ring: oklch(80% 0.1 274);
-  --font-sans: var(--font-dusk-text), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-dusk-text), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-dusk-display), ui-sans-serif, system-ui, sans-serif;
-  --glass: oklch(22% 0.018 268 / 0.58);
-  --glass-blur: 22px;
-  --glass-hi: inset 0 1px 0 oklch(100% 0 0 / 0.1), inset 0 0 0 1px oklch(100% 0 0 / 0.06);
-  --shadow-card: 0 1px 0 oklch(100% 0 0 / 0.06) inset, 0 40px 80px -32px oklch(8% 0.02 268 / 0.7);
+@media (min-width: 60rem) {
+  .site-container {
+    padding-inline: 64px;
+  }
 }
 
-/* Vantage: blue-black ground, light sharp-cornered type, hairline frames with corner ticks, one lime signal. */
-html[data-theme="vantage"],
-[data-theme="vantage"] {
-  color-scheme: dark;
-  --background: oklch(13.5% 0.012 235);
-  --foreground: oklch(95% 0.006 230);
-  --card: oklch(17% 0.014 235);
-  --card-foreground: var(--foreground);
-  --popover: oklch(21% 0.016 235);
-  --popover-foreground: var(--foreground);
-  --primary: oklch(89% 0.19 126);
-  --primary-foreground: oklch(19% 0.04 126);
-  --primary-hi: oklch(93% 0.17 126);
-  --secondary: oklch(21% 0.016 235);
-  --secondary-foreground: var(--foreground);
-  --muted: oklch(17% 0.014 235);
-  --muted-foreground: oklch(70% 0.016 230);
-  --accent: oklch(21% 0.016 235);
-  --accent-foreground: var(--foreground);
-  --destructive: oklch(72% 0.15 25);
-  --border: oklch(27% 0.014 235);
-  --input: oklch(50% 0.016 235);
-  --ring: oklch(89% 0.19 126);
-  --chart-1: oklch(89% 0.19 126);
-  --chart-2: oklch(70% 0.04 232);
-  --chart-3: oklch(96% 0.02 215);
-  --chart-4: oklch(58% 0.05 240);
-  --chart-5: oklch(82% 0.012 230);
-  /* Lime marks what is found, live or favourable. The theme has no second signal, so a
-     quiet amber (from its sodium colourway) marks the price that costs more. */
-  --positive: oklch(89% 0.19 126);
-  --caution: oklch(82% 0.11 70);
-  --radius: 0.18rem;
-  --sidebar: oklch(17% 0.014 235);
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: oklch(89% 0.19 126);
-  --sidebar-primary-foreground: oklch(19% 0.04 126);
-  --sidebar-accent: oklch(21% 0.016 235);
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: oklch(27% 0.014 235);
-  --sidebar-ring: oklch(89% 0.19 126);
-  /* The theme names no monospace: figures are tabular Geologica. */
-  --font-sans: var(--font-vantage), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-vantage), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-vantage), ui-sans-serif, system-ui, sans-serif;
-  --rule-2: oklch(34% 0.016 235);
-  --tick: 10px;
-}
-
-/* Pure-CSS surface rules. Unlayered, so they win over utility classes. */
-[data-theme="dusk"] :is(h1, h2, h3, [data-slot="card-title"]) {
-  font-family: var(--font-display);
-  font-weight: 500;
-  letter-spacing: -0.022em;
-}
-
-[data-theme="dusk"] [data-slot="card"] {
-  background-color: var(--glass);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
-  box-shadow: var(--glass-hi), var(--shadow-card);
-}
-
-[data-theme="dusk"] [data-slot="button"] {
-  border-radius: 999px;
-}
-
-[data-theme="dusk"] [data-slot="button"][data-variant="default"]:not(:focus-visible) {
-  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.35);
-}
-
-[data-theme="vantage"] {
-  font-weight: 300;
-  font-variation-settings: "SHRP" 0;
-}
-
-[data-theme="vantage"] :is(h1, h2, h3, [data-slot="card-title"]) {
+/* Surface rules. Unlayered, so they win over utility classes. */
+:is(h1, h2, h3, [data-slot="card-title"]) {
   font-family: var(--font-display);
   font-weight: 300;
   font-variation-settings: "SHRP" 100;
   letter-spacing: -0.035em;
   line-height: 1.1;
+  text-wrap: balance;
 }
 
-[data-theme="vantage"] [data-slot="card-title"] {
+[data-slot="card-title"] {
   font-weight: 400;
+  letter-spacing: -0.02em;
 }
 
 /* Hairline frame drawn only at its corners; the full ring is switched off. */
-[data-theme="vantage"] [data-slot="card"] {
+[data-slot="card"] {
   position: relative;
   --tw-ring-color: transparent;
 }
 
-[data-theme="vantage"] [data-slot="card"]::before {
+[data-slot="card"]::before,
+.ticks::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -349,25 +220,53 @@ html[data-theme="vantage"],
     calc(100% - var(--tick)) calc(100% - var(--tick));
 }
 
-[data-theme="vantage"] [data-slot="button"] {
+.ticks {
+  position: relative;
+}
+
+[data-slot="button"] {
   border-radius: 999px;
 }
 
-[data-theme="vantage"] [data-slot="button"][data-variant="outline"] {
+[data-slot="button"][data-variant="outline"] {
   border-color: var(--rule-2);
 }
 
-/* Both dark themes: primary pills are 48px tall and brighten on hover instead of fading. */
-:is([data-theme="dusk"], [data-theme="vantage"]) [data-slot="button"][data-size="lg"] {
+/* Primary pills are 48px tall and brighten on hover instead of fading. */
+[data-slot="button"][data-size="lg"] {
   min-height: 3rem;
+  padding-inline: 1.25rem;
 }
 
-:is([data-theme="dusk"], [data-theme="vantage"]) [data-slot="button"][data-variant="default"]:hover {
+[data-slot="button"][data-variant="default"]:hover {
   background-color: var(--primary-hi);
 }
 
 /* The chosen pool is marked by its radio and an outline, never by a tinted signal fill. */
-:is([data-theme="dusk"], [data-theme="vantage"]) [data-slot="field-label"]:has([role="radio"][aria-checked="true"]) {
+[data-slot="field-label"]:has([role="radio"][aria-checked="true"]) {
   background-color: var(--accent);
   border-color: color-mix(in oklch, var(--primary) 45%, transparent);
+}
+
+/* One entrance per page: a short fade and rise. Static under reduced motion. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.rise-in {
+  animation: rise-in 480ms var(--ease-vantage) both;
+}
+
+.rise-in-2 {
+  animation: rise-in 480ms var(--ease-vantage) 80ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise-in,
+  .rise-in-2 {
+    animation: none;
+  }
 }

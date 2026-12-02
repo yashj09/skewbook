@@ -12,7 +12,6 @@ import {
   shortAddress,
   type ContractRow,
 } from "@/components/landing/facts"
-import { LandingHeader } from "@/components/landing/LandingHeader"
 import { Mechanism } from "@/components/landing/vantage/Mechanism"
 import { RiseOnView, UsdCount } from "@/components/landing/vantage/motion"
 import { PointField } from "@/components/landing/vantage/PointField"
@@ -43,18 +42,15 @@ import {
   formatUsd,
 } from "@/lib/product-view"
 import { createInitialSimState } from "@/lib/sim-engine"
-import { themePath } from "@/lib/themes"
-
-const THEME = "vantage" as const
 
 function Actions() {
   return (
     <div className="vl-actions">
       <Button asChild size="lg">
-        <Link href={themePath(THEME, "trade")}>Open the app</Link>
+        <Link href="/trade">Open the app</Link>
       </Button>
       <Button asChild size="lg" variant="outline">
-        <Link href={themePath(THEME, "earn")}>Earn as an LP</Link>
+        <Link href="/earn">Earn as an LP</Link>
       </Button>
     </div>
   )
@@ -340,8 +336,7 @@ function Close() {
 
 export function VantageLanding() {
   return (
-    <div className="vl">
-      <LandingHeader theme={THEME} className="vl-header" />
+    <div className="vl flex-1">
       <main>
         <Hero />
         <How />

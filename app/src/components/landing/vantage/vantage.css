@@ -5,13 +5,14 @@
 /* Hallmark · pre-emit critique: P4 H4 E5 S5 R4 V4 · weakest: H, the hero card carries more words than the floor's budget because the owner kept it; the field under it now aligns to the grid and reads real prices */
 /* Hallmark · waive 23 · lime covers the primary pill, the slider range, the sweep readout, the Balanced line and one trade figure, each no larger than a pill · the theme reserves lime for what is live or measured and the page has no lime fill */
 
-[data-theme="vantage"] {
+.vl {
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
-  --vl-t-xs: 0.8125rem; --vl-t-sm: 0.9375rem; --vl-t-md: 1.0625rem; --vl-t-lg: 1.25rem; --vl-t-xl: 1.5625rem;
-  --vl-t-display: clamp(2.5rem, 3.6vw + 1rem, 4.75rem); --vl-t-section: clamp(2.25rem, 2vw + 1.4rem, 3.25rem); --vl-t-title: clamp(1.25rem, 0.6vw + 1rem, 1.5rem); --vl-t-lead: clamp(1.0625rem, 0.35vw + 0.95rem, 1.25rem);
-  --vl-t-figure: clamp(2.5rem, 2vw + 1.5rem, 3.75rem);
+  /* The one type scale, defined in globals.css and shared with the product. */
+  --vl-t-xs: var(--type-xs); --vl-t-sm: var(--type-sm); --vl-t-md: var(--type-md); --vl-t-lg: var(--type-lg); --vl-t-xl: var(--type-xl);
+  --vl-t-display: var(--type-display); --vl-t-section: var(--type-section); --vl-t-title: var(--type-title); --vl-t-lead: var(--type-lead);
+  --vl-t-figure: var(--type-figure);
   /* One curve for everything that moves, one in-out for the sweeps. */
-  --vl-ease: cubic-bezier(0.22, 1, 0.36, 1); --vl-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --vl-ease: var(--ease-vantage); --vl-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --vl-dur-micro: 150ms; --vl-dur-enter: 480ms; --vl-dur-move: 700ms; --vl-dur-read: 1400ms;
   --container: 1360px; --gutter: 64px; --gap-columns: 64px; --header-h: 56px;
   --vl-c-paper: oklch(13.5% 0.012 235); --vl-c-paper-2: oklch(17% 0.014 235); --vl-c-paper-3: oklch(21% 0.016 235);
@@ -20,8 +21,8 @@
   --vl-c-accent: oklch(89% 0.19 126); --vl-c-accent-hi: oklch(93% 0.17 126); --vl-c-accent-ink: oklch(19% 0.04 126); --vl-c-focus: oklch(89% 0.19 126);
   --vl-c-caution: oklch(82% 0.11 70);
   --point-lo: oklch(42% 0.04 245); --point-mid: oklch(70% 0.04 232); --point-hi: oklch(96% 0.02 215);
-  --font-display: var(--font-vantage), "Geologica", ui-sans-serif, system-ui, sans-serif; --font-body: var(--font-vantage), "Geologica", ui-sans-serif, system-ui, sans-serif;
-  --radius-card: 4px; --radius-pill: 999px; --rule-hair: 1px; --tick: 10px;
+  --font-body: var(--font-sans);
+  --radius-card: 4px; --radius-pill: 999px; --rule-hair: 1px;
   --tracking-display: -0.035em; --display-weight: 300;
 }
 
@@ -61,15 +62,6 @@
 .vl [data-rise] { transition: opacity var(--vl-dur-enter) var(--vl-ease), transform var(--vl-dur-enter) var(--vl-ease); }
 .js .vl [data-rise="wait"] { opacity: 0; transform: translateY(12px); }
 .vl .vl-rise-2[data-rise] { transition-delay: 80ms; }
-
-/* Header */
-.vl-header { position: sticky; top: 0; z-index: var(--z-header, 40); background: var(--vl-c-paper); border-bottom: var(--rule-hair) solid var(--vl-c-rule); }
-.vl-header .lp-header__bar { display: flex; align-items: center; gap: var(--space-sm); height: var(--header-h); max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); box-sizing: border-box; }
-.vl-header .lp-header__logo { display: flex; align-items: center; gap: var(--space-xs); border-radius: var(--radius-card); font-weight: 400; font-size: var(--vl-t-lg); color: var(--vl-c-ink); text-decoration: none; }
-.vl-header .lp-header__logo svg { color: var(--vl-c-accent); }
-.vl-header .lp-header__nav { display: flex; gap: var(--space-2xs); margin-left: var(--space-md); }
-.vl-header .lp-header__end { display: flex; align-items: center; gap: var(--space-xs); margin-left: auto; }
-.vl-header .lp-header__connect { border-radius: var(--radius-pill); }
 
 /* Hero */
 .vl-hero { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: min(calc(100svh - var(--header-h)), 54rem); padding-block: var(--space-lg) var(--space-xl); }
@@ -254,7 +246,6 @@
 }
 @media (max-width: 40rem) {
   .vl { --gutter: 16px; }
-  .vl-header .lp-header__nav { margin-left: 0; }
   .vl-field { margin-top: var(--space-lg); }
   .vl-field__plot { height: 9rem; }
   .vl-mech__instrument, .vl-limits { padding: var(--space-md); gap: var(--space-lg); }

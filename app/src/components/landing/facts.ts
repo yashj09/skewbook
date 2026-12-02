@@ -1,71 +1,19 @@
 /**
- * Everything the three landing pages state as fact, derived in one place from the
- * generated replay data, the generated deployment and the pricing engine. The pages
- * choose how to show these; none of them types a number of its own.
+ * Everything the landing page and the product state as fact, derived in one place from the
+ * generated replay data and the generated deployment. The pages choose how to show these;
+ * none of them types a number of its own.
  */
 import { replayDatasets, type ReplayRegimeKey } from "@/generated/backtest"
 import { unichainSepoliaDeployment, type TierKey } from "@/generated/deployments"
-import {
-  TIER_COPY,
-  TIER_ORDER,
-  buildLeanView,
-  buildProofWeek,
-  buildSwapQuote,
-  formatPct,
-  formatUsd,
-  skewBpsFromEthShare,
-  type LeanView,
-} from "@/lib/product-view"
-import { adjustSimParamsLive, createInitialSimState } from "@/lib/sim-engine"
-
-export const UNISCAN_BASE = "https://sepolia.uniscan.xyz"
-
-export function uniscanAddress(address: string): string {
-  return `${UNISCAN_BASE}/address/${address}`
-}
+import { addressUrl } from "@/lib/chain"
+import { TIER_COPY, TIER_ORDER, buildProofWeek, formatUsd } from "@/lib/product-view"
 
 /** `0xe1673D…2Ac8`: enough to recognise, with the full address one click away. */
 export function shortAddress(address: string): string {
   return `${address.slice(0, 8)}…${address.slice(-6)}`
 }
 
-/** The vault the "how it works" figures use: 70% ETH, so it holds too much ETH. */
-const STORY_ETH_SHARE_PCT = 70
-const STORY_TRADE_USDC = 2000
-
-export interface HowItWorksFigures {
-  vault: LeanView
-  trade: {
-    payUsd: number
-    receiveEth: number
-    /** Dollars more than a normal pool would have paid out for the same trade. */
-    beatsNormalPoolUsd: number
-    shareBeforePct: number
-    shareAfterPct: number
-  }
-}
-
-/** Three connected states of one demo pool: the vault tilts, the quotes lean, a trade rebalances it. */
-export function buildHowItWorks(): HowItWorksFigures {
-  const sim = adjustSimParamsLive(createInitialSimState(2000), "balanced", {
-    targetSkewEthRatioBps: skewBpsFromEthShare(STORY_ETH_SHARE_PCT),
-  })
-  const tier = sim.tiers.balanced
-  const quote = buildSwapQuote(tier, "buyEth", STORY_TRADE_USDC)
-  if (!quote.ok) throw new Error(`How-it-works trade could not be quoted: ${quote.message}`)
-  return {
-    vault: buildLeanView(tier),
-    trade: {
-      payUsd: quote.payAmount,
-      receiveEth: quote.receiveAmount,
-      beatsNormalPoolUsd: quote.vsNormalPoolUsd,
-      shareBeforePct: quote.ethShareBeforePct,
-      shareAfterPct: quote.ethShareAfterPct,
-    },
-  }
-}
-
-/** One short caption per step, the same on every landing page. */
+/** One short caption per step of the mechanism. */
 export const HOW_LINES = {
   tilts: "A sell-off leaves too much ETH.",
   leans: "ETH is cheap to buy, poor to sell.",
@@ -175,40 +123,6 @@ export function buildProofLines(facts: ProofFacts): ProofLine[] {
   return lines
 }
 
-export interface LimitRow {
-  label: string
-  range: string
-}
-
-/** The mandate the pools run under, read from the engine's copy of the deployed mandate. */
-export function buildLimits(): LimitRow[] {
-  const m = createInitialSimState(2000).tiers.balanced.mandate
-  const gamma = (bps: number) => (bps / 10_000).toFixed(2)
-  const pct = (bps: number) => formatPct(bps / 100, 2)
-  return [
-    {
-      label: "How hard the price may lean",
-      range: `${gamma(m.gammaMinBps)} to ${gamma(m.gammaMaxBps)}`,
-    },
-    {
-      label: "Resting spread on each side",
-      range: `${pct(m.baseSpreadMinBps)} to ${pct(m.baseSpreadMaxBps)}`,
-    },
-    {
-      label: "Furthest the price may move from fair",
-      range: `up to ${pct(m.maxShiftCapBps)}`,
-    },
-    {
-      label: "Most of the vault one trade may take",
-      range: `up to ${formatPct(m.maxSwapFractionCapBps / 100, 0)}`,
-    },
-    {
-      label: "Oldest price feed the pool will trust",
-      range: `${m.oracleMaxAge} seconds`,
-    },
-  ]
-}
-
 export interface SafetyFact {
   title: string
   body: string
@@ -260,7 +174,7 @@ export function buildContracts(): { chainId: number; pools: ContractRow[]; other
     name,
     role,
     address,
-    href: uniscanAddress(address),
+    href: addressUrl(address),
   })
   return {
     chainId: d.chainId,

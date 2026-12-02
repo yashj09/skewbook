@@ -9,19 +9,19 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 
-/** A clearly labelled placeholder for a view that is built once, for the look that is chosen. */
+/** A clearly labelled placeholder for a view that is not built yet. */
 export function PreviewStub({
   icon: Icon,
   title,
   children,
   id,
-  badge = "Built for the theme you choose",
+  badge,
 }: {
   icon: LucideIcon
   title: string
   children: React.ReactNode
   id?: string
-  badge?: string
+  badge: string
 }) {
   return (
     <Empty id={id} className="scroll-mt-28 border">
