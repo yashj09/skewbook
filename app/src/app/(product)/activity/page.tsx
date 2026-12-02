@@ -1,16 +1,23 @@
 import type { Metadata } from "next"
-import { ListIcon } from "lucide-react"
 
-import { PreviewStub } from "@/components/product/PreviewStub"
+import { ActivityTable } from "@/components/product/ActivityTable"
 
-export const metadata: Metadata = { title: "Activity" }
+export const metadata: Metadata = {
+  title: "Activity",
+  description: "Every trade, deposit, withdrawal, tune and safety event on the pools, newest first.",
+}
 
 export default function ActivityPage() {
   return (
-    <div className="mx-auto max-w-2xl">
-      <PreviewStub icon={ListIcon} title="Activity" badge="Next in this build">
-        Every swap, deposit, withdrawal and tune, from Demo or from the chain.
-      </PreviewStub>
+    <div className="rise-in flex flex-col gap-8">
+      <div className="flex max-w-2xl flex-col gap-3">
+        <h1 className="text-3xl">Activity</h1>
+        <p className="text-base text-pretty text-muted-foreground">
+          Every trade, deposit, withdrawal, tune and safety event on the three pools, newest
+          first. In Testnet each row links to its transaction on Uniscan.
+        </p>
+      </div>
+      <ActivityTable />
     </div>
   )
 }
