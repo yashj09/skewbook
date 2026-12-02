@@ -182,7 +182,9 @@ describe("walletRole", () => {
       label: "Curator",
     })
     expect(walletRole(roles.guardian, roles).label).toBe("Guardian")
-    expect(walletRole(roles.admin, roles)).toMatchObject({ canTune: true, canPause: true })
+    expect(walletRole(roles.admin, roles)).toEqual({ canTune: true, canPause: true, label: "Admin" })
+    const deployer = { admin: roles.admin, curator: roles.admin, guardian: roles.admin }
+    expect(walletRole(roles.admin, deployer).label).toBe("Admin, curator and guardian")
   })
 
   it("is view only without a wallet or roles", () => {

@@ -17,6 +17,7 @@ import {
   adjustSimParamsLive,
   createInitialSimState,
   executeSimSwap,
+  type SimTierState,
 } from "@/lib/sim-engine"
 
 const STORY_TIER: TierKey = "balanced"
@@ -117,17 +118,21 @@ export interface LimitRange {
   short: string
   /** The allowed range as words, e.g. "0.05 to 2.00". */
   range: string
-  /** Allowed range and the Balanced pool's live setting, as shares 0..1 of the drawn scale. */
+  /** Allowed range and the pool's current setting, as shares 0..1 of the drawn scale. */
   from: number
   to: number
-  balanced: number | null
-  /** The Balanced pool's setting, as words. */
-  balancedText: string | null
+  current: number | null
+  /** The pool's current setting, as words. */
+  currentText: string | null
 }
 
 /** The mandate drawn as ranges on a scale from zero, with where the Balanced pool sits today. */
 export function buildLimitRanges(): LimitRange[] {
-  const tier = createInitialSimState(2000).tiers[STORY_TIER]
+  return limitRangesFor(createInitialSimState(2000).tiers[STORY_TIER])
+}
+
+/** Any pool's mandate drawn as ranges, with a dot where that pool is set now. */
+export function limitRangesFor(tier: SimTierState): LimitRange[] {
   const m = tier.mandate
   const p = tier.curveParams
   const gamma = (bps: number) => (bps / 10_000).toFixed(2)
@@ -139,8 +144,8 @@ export function buildLimitRanges(): LimitRange[] {
       range: `${gamma(m.gammaMinBps)} to ${gamma(m.gammaMaxBps)}`,
       from: m.gammaMinBps / m.gammaMaxBps,
       to: 1,
-      balanced: p.gammaBps / m.gammaMaxBps,
-      balancedText: gamma(p.gammaBps),
+      current: p.gammaBps / m.gammaMaxBps,
+      currentText: gamma(p.gammaBps),
     },
     {
       label: "Resting spread on each side",
@@ -148,8 +153,8 @@ export function buildLimitRanges(): LimitRange[] {
       range: `${pct(m.baseSpreadMinBps)} to ${pct(m.baseSpreadMaxBps)}`,
       from: m.baseSpreadMinBps / m.baseSpreadMaxBps,
       to: 1,
-      balanced: p.baseSpreadBps / m.baseSpreadMaxBps,
-      balancedText: pct(p.baseSpreadBps),
+      current: p.baseSpreadBps / m.baseSpreadMaxBps,
+      currentText: pct(p.baseSpreadBps),
     },
     {
       label: "Furthest the price may move from fair",
@@ -157,8 +162,8 @@ export function buildLimitRanges(): LimitRange[] {
       range: `max ${pct(m.maxShiftCapBps)}`,
       from: 0,
       to: 1,
-      balanced: p.maxShiftBps / m.maxShiftCapBps,
-      balancedText: pct(p.maxShiftBps),
+      current: p.maxShiftBps / m.maxShiftCapBps,
+      currentText: pct(p.maxShiftBps),
     },
     {
       label: "Most of the vault one trade may take",
@@ -166,8 +171,8 @@ export function buildLimitRanges(): LimitRange[] {
       range: `max ${pct(m.maxSwapFractionCapBps, 0)}`,
       from: 0,
       to: 1,
-      balanced: p.maxSwapFractionBps / m.maxSwapFractionCapBps,
-      balancedText: pct(p.maxSwapFractionBps, 0),
+      current: p.maxSwapFractionBps / m.maxSwapFractionCapBps,
+      currentText: pct(p.maxSwapFractionBps, 0),
     },
     {
       label: "Oldest price feed the pool will trust",
@@ -175,8 +180,8 @@ export function buildLimitRanges(): LimitRange[] {
       range: `max ${m.oracleMaxAge} s`,
       from: 0,
       to: 1,
-      balanced: null,
-      balancedText: null,
+      current: null,
+      currentText: null,
     },
   ]
 }

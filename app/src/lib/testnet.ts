@@ -195,7 +195,7 @@ export interface PoolRoles {
 export interface WalletRole {
   canTune: boolean
   canPause: boolean
-  /** "Curator and guardian", "Guardian", "View only"… */
+  /** "Admin, curator and guardian", "Guardian", "View only"… */
   label: string
 }
 
@@ -204,17 +204,15 @@ export function walletRole(address: Address | undefined, roles: PoolRoles | null
   if (!address || !roles) return { canTune: false, canPause: false, label: "View only" }
   const me = address.toLowerCase()
   const admin = me === roles.admin.toLowerCase()
-  const canTune = admin || me === roles.curator.toLowerCase()
-  const canPause = admin || me === roles.guardian.toLowerCase()
-  const label = admin
-    ? "Admin"
-    : canTune && canPause
-      ? "Curator and guardian"
-      : canTune
-        ? "Curator"
-        : canPause
-          ? "Guardian"
-          : "View only"
+  const curator = me === roles.curator.toLowerCase()
+  const guardian = me === roles.guardian.toLowerCase()
+  const canTune = admin || curator
+  const canPause = admin || guardian
+  const held = [admin && "admin", curator && "curator", guardian && "guardian"].filter(
+    (part): part is string => Boolean(part)
+  )
+  const words = held.length > 1 ? `${held.slice(0, -1).join(", ")} and ${held.at(-1)}` : held[0]
+  const label = words ? words[0].toUpperCase() + words.slice(1) : "View only"
   return { canTune, canPause, label }
 }
 

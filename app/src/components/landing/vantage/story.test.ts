@@ -54,9 +54,9 @@ describe("buildLimitRanges", () => {
     for (const row of buildLimitRanges()) {
       expect(row.from).toBeGreaterThanOrEqual(0)
       expect(row.to).toBeLessThanOrEqual(1)
-      if (row.balanced !== null) {
-        expect(row.balanced).toBeGreaterThanOrEqual(row.from)
-        expect(row.balanced).toBeLessThanOrEqual(row.to)
+      if (row.current !== null) {
+        expect(row.current).toBeGreaterThanOrEqual(row.from)
+        expect(row.current).toBeLessThanOrEqual(row.to)
       }
     }
   })

@@ -12,6 +12,7 @@ import {
   shortAddress,
   type ContractRow,
 } from "@/components/landing/facts"
+import { LimitRanges } from "@/components/landing/vantage/LimitRanges"
 import { Mechanism } from "@/components/landing/vantage/Mechanism"
 import { RiseOnView, UsdCount } from "@/components/landing/vantage/motion"
 import { PointField } from "@/components/landing/vantage/PointField"
@@ -221,39 +222,7 @@ function Safety() {
               </span>
             </p>
           </div>
-          <ul className="vl-ranges">
-            {ranges.map((row) => (
-              <li key={row.label} className="vl-range">
-                <span className="vl-range__label" aria-hidden>
-                  {row.short}
-                </span>
-                <span className="vl-range__value num" aria-hidden>
-                  {row.range}
-                </span>
-                <span
-                  className="vl-range__track"
-                  role="img"
-                  aria-label={`${row.label}: ${row.range}.${
-                    row.balancedText ? ` The Balanced pool is set to ${row.balancedText}.` : ""
-                  }`}
-                  style={
-                    {
-                      "--from": row.from,
-                      "--span": row.to - row.from,
-                      "--at": row.balanced ?? 0,
-                    } as React.CSSProperties
-                  }
-                >
-                  <span className="vl-range__bar" />
-                  {row.balanced !== null && (
-                    <span className="vl-range__dot">
-                      <span />
-                    </span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <LimitRanges ranges={ranges} poolName="The Balanced pool" />
           <p className="vl-foot">{SAFETY_FOOTNOTE}</p>
         </div>
       </div>
