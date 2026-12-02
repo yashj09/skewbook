@@ -116,22 +116,29 @@ function Quotes({ lean }: { lean: LeanView }) {
 function PriceTrack({ lean, easing }: { lean: LeanView; easing: boolean }) {
   const left = trackPosition(lean.sellOffsetBps)
   const right = trackPosition(lean.buyOffsetBps)
-  const transition = easing && "transition-[left,width] duration-700 ease-out"
+  // The band is a full-width layer scaled down from its left edge; each edge is a zero-width
+  // mark moved by a share of the track (container units), so it all moves with transform alone.
+  const transition = easing && "transition-transform duration-700 ease-out"
+  const edge = cn("absolute top-1/2 left-0 h-6 w-0", transition)
+  const at = (pct: number) => `translate(calc(${pct / 100} * 100cqi), -50%)`
 
   return (
     <div aria-hidden className="flex flex-col gap-2 px-6">
-      <div className="relative h-14">
+      <div className="@container relative h-14">
         <div className="absolute inset-x-0 top-1/2 h-px bg-border" />
         <div
-          className={cn("absolute top-1/2 h-6 -translate-y-1/2 rounded-sm bg-primary/20", transition)}
-          style={{ left: `${left}%`, width: `${right - left}%` }}
-        >
+          className={cn("absolute inset-x-0 top-1/2 h-6 origin-left bg-primary/20", transition)}
+          style={{ transform: `${at(left)} scaleX(${(right - left) / 100})` }}
+        />
+        <div className={edge} style={{ transform: at(left) }}>
           <div className="absolute inset-y-0 left-0 w-0.5 bg-primary" />
-          <div className="absolute inset-y-0 right-0 w-0.5 bg-primary" />
-          <span className="absolute top-full right-full mt-1 translate-x-1/2 text-xs text-muted-foreground">
+          <span className="absolute top-full left-0 mt-1 -translate-x-1/2 text-xs text-muted-foreground">
             Sell
           </span>
-          <span className="absolute top-full left-full mt-1 -translate-x-1/2 text-xs text-muted-foreground">
+        </div>
+        <div className={edge} style={{ transform: at(right) }}>
+          <div className="absolute inset-y-0 left-0 w-0.5 -translate-x-full bg-primary" />
+          <span className="absolute top-full left-0 mt-1 -translate-x-1/2 text-xs text-muted-foreground">
             Buy
           </span>
         </div>
@@ -148,7 +155,7 @@ function PriceTrack({ lean, easing }: { lean: LeanView; easing: boolean }) {
   )
 }
 
-function BalanceControl({ lean, easing }: { lean: LeanView; easing: boolean }) {
+function BalanceControl({ lean }: { lean: LeanView }) {
   const { setEthShare } = useDemoState()
   const ethShare = Math.round(lean.ethSharePct)
 
@@ -174,10 +181,6 @@ function BalanceControl({ lean, easing }: { lean: LeanView; easing: boolean }) {
         onValueChange={([next]) => setEthShare(next)}
         aria-label="Share of the vault held in ETH"
         aria-valuetext={`${ethShare}% ETH, ${100 - ethShare}% USDC`}
-        className={cn(
-          easing &&
-            "[&_[data-slot=slider-range]]:transition-[right] [&_[data-slot=slider-range]]:duration-700 [&>span:last-child]:transition-[left] [&>span:last-child]:duration-700"
-        )}
       />
       <div className="flex justify-between gap-4 font-mono text-xs text-muted-foreground tabular-nums">
         <span>{lean.ethAmount.toFixed(2)} ETH</span>
@@ -229,7 +232,7 @@ export function PriceLean({
           <p aria-live="polite" className="text-sm font-medium text-pretty">
             {lean.sentence}
           </p>
-          <BalanceControl lean={lean} easing={easing} />
+          <BalanceControl lean={lean} />
           <Quotes lean={lean} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button variant="outline" size="sm" onClick={selloff}>
@@ -261,7 +264,7 @@ export function PriceLean({
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-8">
-        <BalanceControl lean={lean} easing={easing} />
+        <BalanceControl lean={lean} />
         <PriceTrack lean={lean} easing={easing} />
         <Quotes lean={lean} />
         <p aria-live="polite" className="text-base font-medium text-pretty">
