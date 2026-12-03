@@ -134,7 +134,7 @@ function Proof() {
             </div>
             <div>
               <dt>
-                Manual rebalances. Passive needed {facts.passiveRebalances.min} to{" "}
+                Manual rebalances, both weeks. Passive needed {facts.passiveRebalances.min} to{" "}
                 {facts.passiveRebalances.max}
               </dt>
               <dd className="vl-fig num">{facts.skewbookRebalancesMax}</dd>

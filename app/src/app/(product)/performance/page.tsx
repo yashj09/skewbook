@@ -89,7 +89,7 @@ function PoolTable() {
       </Table>
       <p className="text-xs text-muted-foreground">
         Dollars ahead of or behind simply holding both tokens, per $1,000, at the end of each
-        week. Fees are what each position earned over both weeks.
+        week. Re-centres and fees are totals over both weeks.
       </p>
     </section>
   )

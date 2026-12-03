@@ -68,10 +68,12 @@ export function buildProofFacts(): ProofFacts {
   })
 
   const allVsHold = weeks.flatMap((w) => Object.values(w.poolVsHoldUsd))
-  const rebalancing = (["falling", "rising"] as const).flatMap((key) => {
-    const summary = replayDatasets[key].summary
-    return [summary.passive_moderate.totalRecentres, summary.passive_narrow.totalRecentres]
-  })
+  const rebalancing = (["passive_moderate", "passive_narrow"] as const).map((key) =>
+    (["falling", "rising"] as const).reduce(
+      (sum, week) => sum + replayDatasets[week].summary[key].totalRecentres,
+      0
+    )
+  )
   const skewbookRebalances = (["falling", "rising"] as const).flatMap((key) =>
     TIER_ORDER.map((tier) => replayDatasets[key].summary[`skewbook_${tier}`].totalRecentres)
   )
@@ -111,7 +113,7 @@ export function buildProofLines(facts: ProofFacts): ProofLine[] {
       facts.skewbookRebalancesMax === 0
         ? "0"
         : `Up to ${facts.skewbookRebalancesMax}`,
-    sentence: `Manual rebalances. Passive positions needed ${facts.passiveRebalances.min} to ${facts.passiveRebalances.max}.`,
+    sentence: `Manual rebalances over both weeks. Passive positions needed ${facts.passiveRebalances.min} to ${facts.passiveRebalances.max}.`,
   })
 
   if (rally?.widePassiveBeatEveryPool) {
