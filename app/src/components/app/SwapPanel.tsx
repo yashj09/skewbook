@@ -211,7 +211,7 @@ export function SwapPanel({ pool }: { pool: PoolView }) {
     action = (
       <Button size="xl" className="w-full" disabled={tx.busy || blocked} onClick={() => void approve()}>
         {busyIcon}
-        Approve {copy.pay}
+        Approve {copy.pay} (1 of 2)
       </Button>
     )
   } else {
