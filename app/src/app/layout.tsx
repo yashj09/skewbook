@@ -1,20 +1,24 @@
 import type { Metadata, Viewport } from "next"
-import { Geologica } from "next/font/google"
+import { Geist, Geist_Mono } from "next/font/google"
 
 import "./globals.css"
 import { SiteFooter } from "@/components/site/SiteFooter"
 import { TopNav } from "@/components/site/TopNav"
+import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Web3Provider } from "@/components/web3-provider"
 import { DeskProvider } from "@/lib/desk-state"
 import { cn } from "@/lib/utils"
 
-// SHRP is Geologica's sharpness axis: 100 on headings, 0 on body text.
-const geologica = Geologica({
+const geistSans = Geist({
   subsets: ["latin"],
-  axes: ["SHRP"],
-  variable: "--font-vantage",
+  variable: "--font-geist-sans",
+  display: "swap",
+})
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-geist-mono",
   display: "swap",
 })
 
@@ -37,8 +41,10 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: "#0b1014",
-  colorScheme: "dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fbfbfd" },
+    { media: "(prefers-color-scheme: dark)", color: "#121317" },
+  ],
 }
 
 export default function RootLayout({
@@ -47,20 +53,30 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={cn("dark font-sans antialiased", geologica.variable)}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={cn(
+        "font-sans antialiased",
+        geistSans.variable,
+        geistMono.variable
+      )}
+    >
       <body>
-        <Web3Provider>
-          <TooltipProvider>
-            <DeskProvider>
-              <div className="flex min-h-svh flex-col">
-                <TopNav />
-                {children}
-                <SiteFooter />
-              </div>
-              <Toaster position="bottom-center" />
-            </DeskProvider>
-          </TooltipProvider>
-        </Web3Provider>
+        <ThemeProvider>
+          <Web3Provider>
+            <TooltipProvider>
+              <DeskProvider>
+                <div className="flex min-h-svh flex-col">
+                  <TopNav />
+                  {children}
+                  <SiteFooter />
+                </div>
+                <Toaster position="bottom-center" />
+              </DeskProvider>
+            </TooltipProvider>
+          </Web3Provider>
+        </ThemeProvider>
       </body>
     </html>
   )

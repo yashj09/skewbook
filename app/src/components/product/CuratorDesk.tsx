@@ -4,24 +4,20 @@ import * as React from "react"
 import { PauseIcon, PlayIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { LimitRanges } from "@/components/landing/vantage/LimitRanges"
-import { limitRangesFor } from "@/components/landing/vantage/story"
-import { Advanced, DetailRow } from "@/components/product/Advanced"
+import { Advanced } from "@/components/product/Advanced"
 import { ConnectMenu } from "@/components/site/ConnectMenu"
 import { shortAccount } from "@/components/site/WalletButton"
 import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardFooter,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Slider } from "@/components/ui/slider"
 import { Spinner } from "@/components/ui/spinner"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { skewBookAbi } from "@/generated/abis"
 import type { TierKey } from "@/generated/deployments"
@@ -42,7 +38,7 @@ import {
   type TunableKey,
 } from "@/lib/curator"
 import { ACTION_TOAST_ID, useDesk, type PoolView } from "@/lib/desk-state"
-import { TIER_COPY, TIER_ORDER, formatPct } from "@/lib/product-view"
+import { TIER_COPY, TIER_ORDER } from "@/lib/product-view"
 import { triggerSimScenario, withdrawSimLiquidity } from "@/lib/sim-engine"
 import { buildTuneIntentTypedData, getTierConfig } from "@/lib/skewbook-chain"
 import { deadlineFrom, walletRole, type PoolRoles } from "@/lib/testnet"
@@ -72,126 +68,91 @@ function usePoolRoles(tierKey: TierKey, enabled: boolean): PoolRoles | null {
   return enabled && roles?.key === tierKey ? roles.roles : null
 }
 
-/** The limits LPs approved, the curator's tune, the guardian's pause and the rule tests. */
-export function CuratorDesk() {
+/** The curator's tune, the guardian's pause and the rule tests, one at a time. */
+export function CuratorDesk({ className }: { className?: string }) {
   const { tierKey, setTierKey, pool, mode } = useDesk()
   const roles = usePoolRoles(tierKey, mode === "testnet")
-  const poolId = React.useId()
 
   return (
-    <div className="flex flex-col gap-12">
-      <Field className="w-auto">
-        <FieldLabel id={poolId}>Pool</FieldLabel>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          spacing={0}
-          value={tierKey}
-          onValueChange={(next) => isTier(next) && setTierKey(next)}
-          aria-labelledby={poolId}
-          className="self-start"
-        >
-          {TIER_ORDER.map((key) => (
-            <ToggleGroupItem key={key} value={key} className="px-4">
-              {TIER_COPY[key].name}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </Field>
-      {pool ? (
-        <PoolCurator key={`${mode}-${tierKey}`} pool={pool} roles={roles} />
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-2" aria-busy>
-          <Skeleton className="h-80 w-full" />
-          <Skeleton className="h-80 w-full" />
-        </div>
-      )}
-    </div>
+    <Card className={className}>
+      <Tabs defaultValue="tune" className="gap-4">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList>
+            <TabsTrigger value="tune" className="px-3">
+              Tune
+            </TabsTrigger>
+            <TabsTrigger value="pause" className="px-3">
+              Pause
+            </TabsTrigger>
+            <TabsTrigger value="rules" className="px-3">
+              Break the rules
+            </TabsTrigger>
+          </TabsList>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            spacing={0}
+            value={tierKey}
+            onValueChange={(next) => isTier(next) && setTierKey(next)}
+            aria-label="Pool"
+          >
+            {TIER_ORDER.map((key) => (
+              <ToggleGroupItem key={key} value={key}>
+                {TIER_COPY[key].name}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </CardHeader>
+        <CardContent>
+          {pool ? (
+            <PoolCurator key={`${mode}-${tierKey}`} pool={pool} roles={roles} />
+          ) : (
+            <Skeleton className="h-80 w-full rounded-xl" aria-busy />
+          )}
+        </CardContent>
+      </Tabs>
+    </Card>
   )
 }
 
 function PoolCurator({ pool, roles }: { pool: PoolView; roles: PoolRoles | null }) {
-  const { mode, tierKey, wallet } = useDesk()
+  const { mode, wallet } = useDesk()
   const testnet = mode === "testnet"
   const { tier } = pool
   const m = tier.mandate
   const p = tier.curveParams
-  const poolName = `${TIER_COPY[tierKey].name} pool`
   const role = walletRole(wallet.address, roles)
 
   return (
     <>
-      <div className="grid items-start gap-6 lg:grid-cols-2 lg:gap-10">
-        <section aria-labelledby="limits-title" className="vl">
-          <div className="vl-limits vl-ticks">
-            <div className="vl-limits__head">
-              <h2 id="limits-title" className="vl-h2--quiet">
-                Limits LPs approved
-              </h2>
-              <p className="vl-legend" aria-hidden>
-                <span>
-                  <span className="vl-legend__bar" />
-                  Allowed
-                </span>
-                <span>
-                  <span className="vl-legend__dot" />
-                  {poolName} now
-                </span>
-              </p>
-            </div>
-            <LimitRanges ranges={limitRangesFor(tier)} poolName={`The ${poolName}`} />
-            <p className="vl-foot">
-              Written into the pool when it was created. Tightening is instant; loosening waits a day.
-            </p>
-          </div>
-        </section>
-
-        <div className="flex flex-col gap-6">
-          <TuneCard pool={pool} roles={roles} />
-          <GuardianCard pool={pool} roles={roles} />
-        </div>
-      </div>
-
-      <section aria-labelledby="settings-title" className="grid gap-6 lg:grid-cols-2 lg:gap-10">
-        <div className="flex flex-col gap-4">
-          <h2 id="settings-title" className="text-xl">
-            Current settings
-          </h2>
-          <dl className="flex flex-col gap-2 text-sm">
-            {TUNABLE.map((key) => (
-              <DetailRow key={key} label={TUNE_COPY[key].label}>
-                {TUNE_COPY[key].format(p[key])}
-              </DetailRow>
-            ))}
-            <DetailRow label="Oldest price the pool trusts">{m.oracleMaxAge} seconds</DetailRow>
-            <DetailRow label="Trading">{tier.paused ? "Paused" : "Open"}</DetailRow>
-            {testnet && (
-              <>
-                <DetailRow label="Curator">{roles ? shortAccount(roles.curator) : "…"}</DetailRow>
-                <DetailRow label="Guardian">{roles ? shortAccount(roles.guardian) : "…"}</DetailRow>
-                <DetailRow label="Your wallet">
-                  {wallet.connected ? role.label : "Not connected"}
-                </DetailRow>
-              </>
-            )}
-          </dl>
-          <Advanced
-            rows={[
-              ["Risk aversion γ", (p.gammaBps / 10_000).toFixed(2)],
-              ["Base spread", `${p.baseSpreadBps} bps`],
-              ["Volatility charge κ", `${p.kappaBps} bps`],
-              ["Target skew q*", `${p.targetSkewBps} bps`],
-              ["Max reservation shift", `${p.maxShiftBps} bps`],
-              ["Max swap fraction", `${p.maxSwapFractionBps} bps`],
-              ["Mandate γ range", `${m.gammaMinBps}–${m.gammaMaxBps} bps`],
-              ["Mandate κ range", `${m.kappaMinBps}–${m.kappaMaxBps} bps`],
-              ["Mandate q* range", `${m.targetSkewMinBps}–${m.targetSkewMaxBps} bps`],
-              ["Volatility σ now", `${tier.sigmaBps} bps`],
-            ]}
-          />
-        </div>
+      <TabsContent value="tune" className="flex flex-col gap-4">
+        <TuneCard pool={pool} roles={roles} />
+        <Advanced
+          rows={[
+            ...(testnet
+              ? ([
+                  ["Curator", roles ? shortAccount(roles.curator) : "…"],
+                  ["Guardian", roles ? shortAccount(roles.guardian) : "…"],
+                  ["Your wallet", wallet.connected ? role.label : "Not connected"],
+                ] as Array<[string, string]>)
+              : []),
+            ["Oldest price trusted", `${m.oracleMaxAge} s`],
+            ["Risk aversion γ", (p.gammaBps / 10_000).toFixed(2)],
+            ["Volatility charge κ", `${p.kappaBps} bps`],
+            ["Target skew q*", `${p.targetSkewBps} bps`],
+            ["Mandate κ range", `${m.kappaMinBps}–${m.kappaMaxBps} bps`],
+            ["Mandate q* range", `${m.targetSkewMinBps}–${m.targetSkewMaxBps} bps`],
+            ["Volatility σ now", `${tier.sigmaBps} bps`],
+          ]}
+        />
+      </TabsContent>
+      <TabsContent value="pause">
+        <GuardianCard pool={pool} roles={roles} />
+      </TabsContent>
+      <TabsContent value="rules">
         <RuleTests pool={pool} roles={roles} />
-      </section>
+      </TabsContent>
     </>
   )
 }
@@ -261,15 +222,10 @@ function TuneCard({ pool, roles }: { pool: PoolView; roles: PoolRoles | null }) 
   const disabled = !changed || tx.busy || (testnet && !role.canTune)
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Tune the {poolName}</CardTitle>
-        <CardDescription>
-          The curator moves these inside the limits. A signed intent lets anyone relay the
-          curator&rsquo;s change.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+    <div className="flex flex-col gap-6">
+      <p className="text-sm text-pretty text-muted-foreground">
+        Each slider stops at the limits LPs approved. Tightening a limit is instant; loosening one waits a day.
+      </p>
         <FieldGroup>
           {TUNABLE.map((key) => {
             const range = ranges[key]
@@ -293,23 +249,27 @@ function TuneCard({ pool, roles }: { pool: PoolView; roles: PoolRoles | null }) 
                   aria-label={TUNE_COPY[key].label}
                   aria-valuetext={TUNE_COPY[key].format(value)}
                 />
-                <FieldDescription>{TUNE_COPY[key].hint}</FieldDescription>
+                <FieldDescription className="flex justify-between gap-4 tabular-nums">
+                  <span>{TUNE_COPY[key].hint}</span>
+                  <span className="shrink-0">
+                    {TUNE_COPY[key].format(range.min)}–{TUNE_COPY[key].format(range.max)}
+                  </span>
+                </FieldDescription>
               </Field>
             )
           })}
         </FieldGroup>
-      </CardContent>
-      <CardFooter className="flex-col items-stretch gap-3">
+      <div className="flex flex-col items-stretch gap-3">
         {testnet && !wallet.connected ? (
           <ConnectMenu align="center">
-            <Button size="lg" className="w-full">
+            <Button size="xl" className="w-full">
               Connect the curator&rsquo;s wallet
             </Button>
           </ConnectMenu>
         ) : (
           <div className="flex flex-wrap gap-2">
             <Button
-              size="lg"
+              size="xl"
               className="flex-1"
               disabled={disabled}
               onClick={() => (testnet ? void signIntent() : applyDemo(true))}
@@ -318,7 +278,7 @@ function TuneCard({ pool, roles }: { pool: PoolView; roles: PoolRoles | null }) 
               Sign intent
             </Button>
             <Button
-              size="lg"
+              size="xl"
               variant="outline"
               disabled={disabled}
               onClick={() => (testnet ? void tuneDirectly() : applyDemo(false))}
@@ -333,8 +293,8 @@ function TuneCard({ pool, roles }: { pool: PoolView; roles: PoolRoles | null }) 
               ? "Every change is checked against the limits before it takes effect"
               : "Move a slider to draft a change")}
         </p>
-      </CardFooter>
-    </Card>
+      </div>
+    </div>
   )
 }
 
@@ -372,17 +332,18 @@ function GuardianCard({ pool, roles }: { pool: PoolView; roles: PoolRoles | null
   }
 
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle>Guardian pause</CardTitle>
-        <CardDescription>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1 rounded-xl bg-muted p-4">
+        <span className="text-sm text-muted-foreground">Trading</span>
+        <span className="text-2xl font-medium tracking-tight">{paused ? "Paused" : "Open"}</span>
+        <span className="text-sm text-pretty text-muted-foreground">
           {paused
             ? "Trading and new deposits are paused. Withdrawals stay open."
-            : "Stops trading and new deposits. It never blocks a withdrawal."}
-        </CardDescription>
-      </CardHeader>
-      <CardFooter className="flex-col items-stretch gap-3">
+            : "A pause stops trading and new deposits. It never blocks a withdrawal."}
+        </span>
+      </div>
         <Button
+          size="xl"
           variant={paused ? "outline" : "destructive"}
           disabled={tx.busy || (testnet && !role.canPause)}
           onClick={toggle}
@@ -397,8 +358,7 @@ function GuardianCard({ pool, roles }: { pool: PoolView; roles: PoolRoles | null
           {paused ? "Unpause trading" : "Pause trading"}
         </Button>
         {blocked && <p className="text-xs text-pretty text-muted-foreground">{blocked}</p>}
-      </CardFooter>
-    </Card>
+    </div>
   )
 }
 
@@ -461,21 +421,20 @@ function RuleTests({ pool, roles }: { pool: PoolView; roles: PoolRoles | null })
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <h2 className="text-xl">Try to break the rules</h2>
         <p className="text-sm text-pretty text-muted-foreground">
           {testnet
             ? "Each test is simulated against the live pool on Unichain Sepolia. Nothing is sent."
             : "Each test runs against the Demo pool's copy of the contract's checks."}
         </p>
       </div>
-      <ul className="flex flex-col divide-y divide-border border-y">
+      <ul className="flex flex-col divide-y divide-border">
         {(Object.keys(RULE_TESTS) as RuleTest[]).map((test) => {
           const result = results[test]
           return (
             <li key={test} className="flex flex-col gap-3 py-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="text-base">{RULE_TESTS[test].title}</span>
+                  <span className="font-medium">{RULE_TESTS[test].title}</span>
                   <span className="text-sm text-pretty text-muted-foreground">
                     {RULE_TESTS[test].attempt(m)}
                   </span>
@@ -511,10 +470,7 @@ function RuleTests({ pool, roles }: { pool: PoolView; roles: PoolRoles | null })
           )
         })}
       </ul>
-      <p className="text-xs text-muted-foreground">
-        {formatPct(m.maxShiftCapBps / 100)} cap, lean limit {(m.gammaMaxBps / 10_000).toFixed(2)}.
-        On testnet one deployer holds every role.
-      </p>
+      {testnet && <p className="text-xs text-muted-foreground">On testnet one deployer holds every role.</p>}
     </div>
   )
 }

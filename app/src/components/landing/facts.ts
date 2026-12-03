@@ -6,7 +6,7 @@
 import { replayDatasets, type ReplayRegimeKey } from "@/generated/backtest"
 import { unichainSepoliaDeployment, type TierKey } from "@/generated/deployments"
 import { addressUrl } from "@/lib/chain"
-import { TIER_COPY, TIER_ORDER, buildProofWeek, formatUsd } from "@/lib/product-view"
+import { TIER_COPY, TIER_ORDER, buildProofWeek } from "@/lib/product-view"
 
 /** `0xe1673D…2Ac8`: enough to recognise, with the full address one click away. */
 export function shortAddress(address: string): string {
@@ -14,12 +14,6 @@ export function shortAddress(address: string): string {
 }
 
 /** One short caption per step of the mechanism. */
-export const HOW_LINES = {
-  tilts: "A sell-off leaves too much ETH.",
-  leans: "ETH is cheap to buy, poor to sell.",
-  returns: "That price makes trading worthwhile.",
-} as const
-
 export interface WeekFacts {
   key: ReplayRegimeKey
   label: string
@@ -89,42 +83,6 @@ export function buildProofFacts(): ProofFacts {
   }
 }
 
-export interface ProofLine {
-  /** The figure, set large. */
-  figure: string
-  /** What it measures, in a plain sentence. */
-  sentence: string
-}
-
-/** The three honest headline numbers of the replay, in plain sentences. */
-export function buildProofLines(facts: ProofFacts): ProofLine[] {
-  const rally = facts.weeks.find((w) => w.key === "rising")
-  const lines: ProofLine[] = []
-
-  lines.push({
-    figure: formatUsd(facts.worstShortfallUsd),
-    sentence: facts.holdingBeatEveryPool
-      ? `The most any pool trailed holding both tokens, in either week, per ${formatUsd(facts.capitalUsd, 0)}.`
-      : `The most any pool trailed holding both tokens, per ${formatUsd(facts.capitalUsd, 0)}.`,
-  })
-
-  lines.push({
-    figure:
-      facts.skewbookRebalancesMax === 0
-        ? "0"
-        : `Up to ${facts.skewbookRebalancesMax}`,
-    sentence: `Manual rebalances over both weeks. Passive positions needed ${facts.passiveRebalances.min} to ${facts.passiveRebalances.max}.`,
-  })
-
-  if (rally?.widePassiveBeatEveryPool) {
-    lines.push({
-      figure: formatUsd(rally.widePassiveVsHoldUsd),
-      sentence: `A wide passive position ended ahead of holding and beat all three pools in ${rally.label}.`,
-    })
-  }
-  return lines
-}
-
 export interface SafetyFact {
   title: string
   body: string
@@ -157,10 +115,6 @@ export function buildSafetyFacts(): SafetyFact[] {
     },
   ]
 }
-
-/** What the testnet deployment does not demonstrate, stated plainly beside the guarantees. */
-export const SAFETY_FOOTNOTE =
-  "Enforced in src/SkewBook.sol. On testnet one deployer holds every role."
 
 export interface ContractRow {
   name: string

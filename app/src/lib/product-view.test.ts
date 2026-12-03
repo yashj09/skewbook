@@ -5,9 +5,7 @@ import {
   buildLeanView,
   buildPosition,
   buildProofWeek,
-  buildReplayNote,
   buildSwapQuote,
-  buildTierReplay,
   buildWithdrawQuote,
   explainSwapPrice,
   describeVsFair,
@@ -170,24 +168,6 @@ describe("position, deposit and withdraw views", () => {
   it("rejects an empty deposit in plain words", () => {
     const tier = createInitialSimState(2000).tiers.balanced
     expect(buildDepositQuote(tier, 0)).toEqual({ ok: false, message: "Enter an amount above zero." })
-  })
-})
-
-describe("replay summaries", () => {
-  it("reports each pool against holding and the honest facts behind the note", () => {
-    const balanced = buildTierReplay("balanced")
-    expect(balanced.selloffVsHoldUsd).toBeCloseTo(buildProofWeek("falling", "balanced").skewbookVsHoldUsd, 6)
-    expect(balanced.manualRebalances).toBe(0)
-
-    const note = buildReplayNote()
-    const worst = Math.max(
-      ...["safe", "balanced", "aggressive"].flatMap((k) => {
-        const r = buildTierReplay(k as "safe")
-        return [-r.selloffVsHoldUsd, -r.rallyVsHoldUsd]
-      })
-    )
-    expect(note.largestShortfallUsd).toBeCloseTo(Math.max(0, worst), 6)
-    expect(note.widePassiveRallyVsHoldUsd).toBeGreaterThan(0)
   })
 })
 

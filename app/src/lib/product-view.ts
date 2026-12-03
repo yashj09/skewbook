@@ -343,51 +343,6 @@ export function buildProofWeek(regime: ReplayRegimeKey, tierKey: TierKey): Proof
   }
 }
 
-/** How one pool did against simply holding, over each replayed week, on $1,000. */
-export interface TierReplay {
-  selloffVsHoldUsd: number
-  rallyVsHoldUsd: number
-  manualRebalances: number
-}
-
-export function buildTierReplay(tierKey: TierKey): TierReplay {
-  const selloff = buildProofWeek("falling", tierKey)
-  const rally = buildProofWeek("rising", tierKey)
-  return {
-    selloffVsHoldUsd: selloff.skewbookVsHoldUsd,
-    rallyVsHoldUsd: rally.skewbookVsHoldUsd,
-    manualRebalances: selloff.skewbookRebalances + rally.skewbookRebalances,
-  }
-}
-
-/** The facts behind the one honest sentence under the pool picker, taken from every pool and both weeks. */
-export interface ReplayNote {
-  /** True when holding both tokens beat every pool in both weeks. */
-  holdingBeatEveryPool: boolean
-  /** Largest shortfall against holding across all pools and weeks (zero if none fell behind). */
-  largestShortfallUsd: number
-  widePassiveSelloffVsHoldUsd: number
-  widePassiveRallyVsHoldUsd: number
-  /** True when the wide passive position beat every pool in the rally week. */
-  widePassiveBeatEveryPoolInRally: boolean
-}
-
-export function buildReplayNote(): ReplayNote {
-  const replays = TIER_ORDER.map(buildTierReplay)
-  const vsHold = replays.flatMap((r) => [r.selloffVsHoldUsd, r.rallyVsHoldUsd])
-  const selloff = buildProofWeek("falling", "balanced")
-  const rally = TIER_ORDER.map((key) => buildProofWeek("rising", key))
-  return {
-    holdingBeatEveryPool: vsHold.every((v) => v < 0),
-    largestShortfallUsd: Math.max(0, ...vsHold.map((v) => -v)),
-    widePassiveSelloffVsHoldUsd: selloff.widePassiveVsHoldUsd,
-    widePassiveRallyVsHoldUsd: rally[0].widePassiveVsHoldUsd,
-    widePassiveBeatEveryPoolInRally: rally.every(
-      (w) => w.bestPassive.isWide && w.skewbookVsBestPassiveUsd < 0
-    ),
-  }
-}
-
 /** Why a swap got the price it did, in words, from how it moves the vault's balance. */
 export function explainSwapPrice(quote: Extract<SwapQuoteView, { ok: true }>): string {
   const before = quote.ethShareBeforePct

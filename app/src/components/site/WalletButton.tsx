@@ -32,7 +32,7 @@ export function WalletButton() {
   if (!wallet.connected || !wallet.address) {
     return (
       <ConnectMenu>
-        <Button variant="outline" size="sm" aria-label="Connect a wallet">
+        <Button variant="outline" aria-label="Connect a wallet">
           <WalletIcon data-icon="inline-start" />
           <span className="max-sm:sr-only">Connect</span>
         </Button>
@@ -44,7 +44,6 @@ export function WalletButton() {
     return (
       <Button
         variant="destructive"
-        size="sm"
         disabled={switching}
         onClick={() =>
           switchChain(
@@ -70,7 +69,7 @@ export function WalletButton() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="tabular-nums">
+        <Button variant="outline" className="tabular-nums">
           <span aria-hidden className="size-1.5 rounded-full bg-primary" />
           <span className="max-sm:sr-only">{shortAccount(address)}</span>
           <span className="sr-only sm:hidden">Wallet menu</span>

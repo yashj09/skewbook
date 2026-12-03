@@ -2,13 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Vantage is dark-only; <html> carries .dark so components' dark: variants apply. */
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: var(--font-sans);
-    --font-mono: var(--font-mono);
+    --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    --font-mono: var(--font-geist-mono), ui-monospace, monospace;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -49,91 +48,74 @@
     --radius-2xl: calc(var(--radius) * 1.8);
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
-    /* One type scale for the landing and the product (the landing reads the same --type-* steps). */
-    --text-xs: var(--type-xs);
-    --text-xs--line-height: 1.4;
-    --text-sm: var(--type-sm);
-    --text-sm--line-height: 1.5;
-    --text-base: var(--type-md);
-    --text-base--line-height: 1.6;
-    --text-lg: var(--type-lg);
-    --text-lg--line-height: 1.4;
-    --text-xl: var(--type-xl);
-    --text-xl--line-height: 1.25;
-    --text-2xl: var(--type-figure-sm);
-    --text-2xl--line-height: 1.1;
-    --text-3xl: var(--type-page);
-    --text-3xl--line-height: 1.05;
-    --text-4xl: var(--type-section);
-    --text-4xl--line-height: 1.04;
-    /* Geologica in this theme: labels and figures sit at 400, body at 300, nothing heavier than 500. */
-    --font-weight-medium: 400;
-    --font-weight-semibold: 500;
-    --font-weight-bold: 500;
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Vantage, from Hallmark's vantage.md: blue-black ground, light sharp-cornered type, hairline
-   frames with corner ticks, pale steel ink, one lime signal for what is live or measured. */
+/* Clean neutral: near-white or near-black ground, one blue accent kept for the primary action
+   and the SkewBook line in charts. Green and amber only say better or worse. */
 :root {
-    color-scheme: dark;
-    --type-xs: 0.8125rem;
-    --type-sm: 0.9375rem;
-    --type-md: 1.0625rem;
-    --type-lg: 1.25rem;
-    --type-xl: 1.5625rem;
-    --type-figure-sm: clamp(1.75rem, 1vw + 1.4rem, 2.25rem);
-    --type-page: clamp(2.125rem, 1.6vw + 1.5rem, 3rem);
-    --type-section: clamp(2.25rem, 2vw + 1.4rem, 3.25rem);
-    --type-display: clamp(2.5rem, 3.6vw + 1rem, 4.75rem);
-    --type-figure: clamp(2.5rem, 2vw + 1.5rem, 3.75rem);
-    --type-lead: clamp(1.0625rem, 0.35vw + 0.95rem, 1.25rem);
-    --type-title: clamp(1.25rem, 0.6vw + 1rem, 1.5rem);
-
-    --background: oklch(13.5% 0.012 235);
-    --foreground: oklch(95% 0.006 230);
-    --card: oklch(17% 0.014 235);
+    --radius: 0.625rem;
+    --background: oklch(0.985 0.002 260);
+    --foreground: oklch(0.19 0.01 265);
+    --card: oklch(1 0 0);
     --card-foreground: var(--foreground);
-    --popover: oklch(21% 0.016 235);
+    --popover: oklch(1 0 0);
     --popover-foreground: var(--foreground);
-    --primary: oklch(89% 0.19 126);
-    --primary-foreground: oklch(19% 0.04 126);
-    --primary-hi: oklch(93% 0.17 126);
-    --secondary: oklch(21% 0.016 235);
+    --primary: oklch(0.52 0.2 266);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.955 0.004 265);
     --secondary-foreground: var(--foreground);
-    --muted: oklch(17% 0.014 235);
-    --muted-foreground: oklch(70% 0.016 230);
-    --accent: oklch(21% 0.016 235);
+    --muted: oklch(0.955 0.004 265);
+    --muted-foreground: oklch(0.5 0.012 265);
+    --accent: oklch(0.955 0.004 265);
     --accent-foreground: var(--foreground);
-    --destructive: oklch(72% 0.15 25);
-    --border: oklch(27% 0.014 235);
-    --input: oklch(50% 0.016 235);
-    --ring: oklch(89% 0.19 126);
-    --chart-1: oklch(89% 0.19 126);
-    --chart-2: oklch(70% 0.04 232);
-    --chart-3: oklch(96% 0.02 215);
-    --chart-4: oklch(58% 0.05 240);
-    --chart-5: oklch(82% 0.012 230);
-    /* Lime marks what is found, live or favourable. A quiet amber (the theme's sodium
-       colourway) marks the price that costs more. */
-    --positive: oklch(89% 0.19 126);
-    --caution: oklch(82% 0.11 70);
-    --radius: 0.18rem;
-    --sidebar: oklch(17% 0.014 235);
+    --destructive: oklch(0.56 0.21 27);
+    --border: oklch(0.915 0.005 265);
+    --input: oklch(0.89 0.006 265);
+    --ring: oklch(0.52 0.2 266);
+    --chart-1: oklch(0.52 0.2 266);
+    --chart-2: oklch(0.7 0.015 265);
+    --chart-3: oklch(0.6 0.015 265);
+    --chart-4: oklch(0.8 0.01 265);
+    --chart-5: oklch(0.42 0.015 265);
+    --positive: oklch(0.52 0.14 155);
+    --caution: oklch(0.55 0.15 50);
+    --sidebar: var(--card);
     --sidebar-foreground: var(--foreground);
-    --sidebar-primary: oklch(89% 0.19 126);
-    --sidebar-primary-foreground: oklch(19% 0.04 126);
-    --sidebar-accent: oklch(21% 0.016 235);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent);
     --sidebar-accent-foreground: var(--foreground);
-    --sidebar-border: oklch(27% 0.014 235);
-    --sidebar-ring: oklch(89% 0.19 126);
-    /* The theme names no monospace: figures are tabular Geologica. */
-    --font-sans: var(--font-vantage), ui-sans-serif, system-ui, sans-serif;
-    --font-mono: var(--font-vantage), ui-sans-serif, system-ui, sans-serif;
-    --font-display: var(--font-vantage), ui-sans-serif, system-ui, sans-serif;
-    --rule-2: oklch(34% 0.016 235);
-    --tick: 10px;
-    --ease-vantage: cubic-bezier(0.22, 1, 0.36, 1);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
+}
+
+.dark {
+    --background: oklch(0.155 0.006 265);
+    --foreground: oklch(0.96 0.003 265);
+    --card: oklch(0.195 0.007 265);
+    --card-foreground: var(--foreground);
+    --popover: oklch(0.215 0.008 265);
+    --popover-foreground: var(--foreground);
+    --primary: oklch(0.6 0.19 266);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.25 0.008 265);
+    --secondary-foreground: var(--foreground);
+    --muted: oklch(0.24 0.008 265);
+    --muted-foreground: oklch(0.7 0.012 265);
+    --accent: oklch(0.25 0.008 265);
+    --accent-foreground: var(--foreground);
+    --destructive: oklch(0.7 0.17 25);
+    --border: oklch(1 0 0 / 9%);
+    --input: oklch(1 0 0 / 14%);
+    --ring: oklch(0.66 0.17 266);
+    --chart-1: oklch(0.68 0.17 266);
+    --chart-2: oklch(0.55 0.015 265);
+    --chart-3: oklch(0.65 0.015 265);
+    --chart-4: oklch(0.45 0.012 265);
+    --chart-5: oklch(0.8 0.01 265);
+    --positive: oklch(0.76 0.15 155);
+    --caution: oklch(0.8 0.13 65);
 }
 
 @layer base {
@@ -142,23 +124,16 @@
   }
   html {
     @apply font-sans;
-    scrollbar-color: var(--muted-foreground) var(--background);
   }
   body {
     @apply bg-background text-foreground;
-    font-weight: 300;
-    font-variation-settings: "SHRP" 0;
   }
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
   }
-  ::selection {
-    background: color-mix(in oklab, var(--primary) 30%, transparent);
-    color: var(--foreground);
-  }
-  a:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
+  h1, h2, h3 {
+    text-wrap: balance;
+    letter-spacing: -0.02em;
   }
 }
 
@@ -166,10 +141,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The page grid the landing uses (.vl-container): 1360px, with 16/24/64px gutters. */
+/* One page grid: 1200px, with 16/24/32px gutters. */
 .site-container {
   width: 100%;
-  max-width: 1360px;
+  max-width: 1200px;
   margin-inline: auto;
   padding-inline: 16px;
 }
@@ -180,104 +155,26 @@
   }
 }
 
-@media (min-width: 60rem) {
+@media (min-width: 64rem) {
   .site-container {
-    padding-inline: 64px;
+    padding-inline: 32px;
   }
-}
-
-/* Surface rules. Unlayered, so they win over utility classes. */
-:is(h1, h2, h3, [data-slot="card-title"]) {
-  font-family: var(--font-display);
-  font-weight: 300;
-  font-variation-settings: "SHRP" 100;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
-  text-wrap: balance;
-}
-
-[data-slot="card-title"] {
-  font-weight: 400;
-  letter-spacing: -0.02em;
-}
-
-/* Hairline frame drawn only at its corners; the full ring is switched off. */
-[data-slot="card"] {
-  position: relative;
-  --tw-ring-color: transparent;
-}
-
-[data-slot="card"]::before,
-.ticks::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border: 1px solid var(--rule-2);
-  -webkit-mask: conic-gradient(at var(--tick) var(--tick), transparent 75%, var(--foreground) 0) 0 0 /
-    calc(100% - var(--tick)) calc(100% - var(--tick));
-  mask: conic-gradient(at var(--tick) var(--tick), transparent 75%, var(--foreground) 0) 0 0 /
-    calc(100% - var(--tick)) calc(100% - var(--tick));
-}
-
-.ticks {
-  position: relative;
-}
-
-[data-slot="button"] {
-  border-radius: 999px;
-}
-
-[data-slot="button"][data-variant="outline"] {
-  border-color: var(--rule-2);
-}
-
-/* Primary pills are 48px tall and brighten on hover instead of fading. */
-[data-slot="button"][data-size="lg"] {
-  min-height: 3rem;
-  padding-inline: 1.25rem;
-}
-
-[data-slot="button"][data-variant="default"]:hover {
-  background-color: var(--primary-hi);
-}
-
-/* Option sets: the chosen option is a surface step with a lime hairline; the rest sit muted. */
-[data-slot="toggle-group-item"][data-state="off"] {
-  color: var(--muted-foreground);
-}
-
-[data-slot="toggle-group-item"][data-state="on"] {
-  background-color: var(--secondary);
-  color: var(--foreground);
-  box-shadow: inset 0 -2px 0 var(--primary);
-}
-
-/* The chosen pool is marked by its radio and an outline, never by a tinted signal fill. */
-[data-slot="field-label"]:has([role="radio"][aria-checked="true"]) {
-  background-color: var(--accent);
-  border-color: color-mix(in oklch, var(--primary) 45%, transparent);
 }
 
 /* One entrance per page: a short fade and rise. Static under reduced motion. */
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(8px);
   }
 }
 
 .rise-in {
-  animation: rise-in 480ms var(--ease-vantage) both;
-}
-
-.rise-in-2 {
-  animation: rise-in 480ms var(--ease-vantage) 80ms both;
+  animation: rise-in 400ms var(--ease-out) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise-in,
-  .rise-in-2 {
+  .rise-in {
     animation: none;
   }
 }

@@ -1,5 +1,5 @@
-import { VantageLanding } from "@/components/landing/vantage/Landing"
+import { Landing } from "@/components/landing/Landing"
 
 export default function Home() {
-  return <VantageLanding />
+  return <Landing />
 }

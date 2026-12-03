@@ -78,18 +78,16 @@ The full record, including pool ids and keys, is in [deployments/unichain-sepoli
 
 ## The app
 
-The app has two modes, switched in the header.
+Two pages, in light or dark:
+
+- **Landing (`/`):** the idea as one control you can drag, the replay results, and the safety rules.
+- **App (`/app`):** one card. **Swap** trades ETH and USDC and shows how the price compares with a normal pool. **Pool** deposits and withdraws. Pick the pool (Safe, Balanced or Aggressive) in the card.
+- **Curator (`/curator`):** tune a pool inside its limits, pause it, or try to break the rules.
+
+The header switches between two modes:
 
 - **Demo** runs the real pricing math on simulated funds in the browser. It needs no wallet.
 - **Testnet** reads the deployed pools and sends real transactions on Unichain Sepolia. The faucet mints the demo tokens.
-
-| Page | What it does |
-|---|---|
-| Trade | Swap ETH and USDC and see how the quote leans |
-| Earn | Deposit into a pool and withdraw |
-| Performance | The two replayed weeks, day by day |
-| Curator | The limits, the tuning controls, the pause, and three attempts to break the rules |
-| Activity | Recent swaps, deposits and tuning changes |
 
 ## Run it
 

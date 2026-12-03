@@ -1,125 +1,49 @@
 "use client"
 
-import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { FileTextIcon, MenuIcon, ScaleIcon } from "lucide-react"
 
-import { ContractList } from "@/components/site/ContractList"
-import { ModeSwitch } from "@/components/site/ModeSwitch"
+import { ModeMenu } from "@/components/site/ModeMenu"
+import { ThemeToggle } from "@/components/site/ThemeToggle"
 import { WalletButton } from "@/components/site/WalletButton"
 import { Button } from "@/components/ui/button"
-import {
-  Popover,
-  PopoverContent,
-  PopoverDescription,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import { Separator } from "@/components/ui/separator"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
+import { useDesk } from "@/lib/desk-state"
 
-export const SECTIONS = [
-  { label: "Trade", href: "/trade" },
-  { label: "Earn", href: "/earn" },
-  { label: "Performance", href: "/performance" },
+const SECTIONS = [
+  { label: "App", href: "/app" },
   { label: "Curator", href: "/curator" },
-  { label: "Activity", href: "/activity" },
 ] as const
 
-function ContractsPopover({ className }: { className?: string }) {
+function Logo() {
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" className={className}>
-          <FileTextIcon data-icon="inline-start" />
-          Contracts
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] p-4">
-        <PopoverHeader>
-          <PopoverTitle>Live on Unichain Sepolia</PopoverTitle>
-          <PopoverDescription>Every deployed contract, opened on Uniscan.</PopoverDescription>
-        </PopoverHeader>
-        <ContractList />
-      </PopoverContent>
-    </Popover>
+    <svg aria-hidden viewBox="0 0 24 24" className="size-6">
+      <rect width="24" height="24" rx="7" className="fill-foreground" />
+      <path d="M6 15.5 18 8.5" strokeWidth="2.2" strokeLinecap="round" className="stroke-background" />
+      <circle cx="12" cy="12" r="2.2" className="fill-primary" />
+    </svg>
   )
 }
 
-function MobileMenu({ pathname }: { pathname: string }) {
-  const [open, setOpen] = React.useState(false)
-  return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button variant="outline" size="icon" aria-label="Open menu" className="lg:hidden">
-          <MenuIcon />
-        </Button>
-      </SheetTrigger>
-      <SheetContent side="right" className="w-[min(22rem,100vw)] overflow-y-auto">
-        <SheetHeader>
-          <SheetTitle>Menu</SheetTitle>
-          <SheetDescription className="sr-only">Sections and deployed contracts</SheetDescription>
-        </SheetHeader>
-        <nav aria-label="Main" className="flex flex-col gap-1 px-4">
-          {SECTIONS.map(({ label, href }) => {
-            const current = pathname === href
-            return (
-              <Button
-                key={href}
-                asChild
-                variant={current ? "secondary" : "ghost"}
-                className="h-11 justify-start px-4 text-base"
-              >
-                <Link
-                  href={href}
-                  aria-current={current ? "page" : undefined}
-                  onClick={() => setOpen(false)}
-                >
-                  {label}
-                </Link>
-              </Button>
-            )
-          })}
-        </nav>
-        <Separator />
-        <div className="flex flex-col gap-2 px-4 pb-6">
-          <p className="text-sm text-muted-foreground">Contracts on Unichain Sepolia</p>
-          <ContractList />
-        </div>
-      </SheetContent>
-    </Sheet>
-  )
-}
-
-/** One nav for the landing and the product: sections, the Demo/Testnet switch, the wallet and the contracts. */
+/** Wordmark, two sections, and on the right: theme, mode, and the wallet once it can be used. */
 export function TopNav() {
   const pathname = usePathname()
+  const { mode } = useDesk()
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-background">
-      <div className="site-container flex h-14 items-center gap-2 sm:gap-3">
+    <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur-md">
+      <div className="site-container flex h-14 items-center gap-1 sm:gap-2">
         <Link
           href="/"
-          className="flex items-center gap-2 rounded-sm text-lg font-normal tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="mr-2 flex items-center gap-2 rounded-md font-semibold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:mr-4"
         >
-          <ScaleIcon aria-hidden className="size-5 text-primary" />
-          <span className="max-[23rem]:sr-only">SkewBook</span>
+          <Logo />
+          <span className="max-[25rem]:sr-only">SkewBook</span>
         </Link>
-
-        <nav aria-label="Main" className="ml-4 hidden items-center gap-1 lg:flex">
+        <nav aria-label="Main" className="flex items-center gap-1">
           {SECTIONS.map(({ label, href }) => {
             const current = pathname === href
             return (
-              <Button key={href} asChild size="sm" variant={current ? "secondary" : "ghost"}>
+              <Button key={href} asChild variant={current ? "secondary" : "ghost"}>
                 <Link href={href} aria-current={current ? "page" : undefined}>
                   {label}
                 </Link>
@@ -127,12 +51,10 @@ export function TopNav() {
             )
           })}
         </nav>
-
-        <div className="ml-auto flex items-center gap-2">
-          <ContractsPopover className="hidden xl:inline-flex" />
-          <ModeSwitch />
-          <WalletButton />
-          <MobileMenu pathname={pathname} />
+        <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          <ThemeToggle />
+          <ModeMenu />
+          {mode === "testnet" && <WalletButton />}
         </div>
       </div>
     </header>
