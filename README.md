@@ -132,7 +132,7 @@ pnpm check    # regenerate contract bindings, typecheck, lint, test, build
 
 - This is a testnet deployment with demo tokens. The contracts are not audited.
 - On testnet, one deployer address holds the admin, curator and guardian roles.
-- From the app, the swap path that sends a fresh Pyth price update in the same transaction has not been exercised against the live testnet. When the on-chain Pyth price is stale, swaps use the fallback price.
+- Pyth's public Hermes endpoint now answers 401 without an API key, so the app sends swaps without a fresh Pyth update, and the hook prices them from its own fallback price. A real swap through the router on the Balanced pool: [`0xd9caa687…`](https://sepolia.uniscan.xyz/tx/0xd9caa687e73594bbfc300a49d1733f8f5faec0ffe5e763f996c27f2f1268306d) (1 WETH in, 1,615.71 USDC out, matching the on-chain quote). The router's `swapExactWithPyth` path is covered by tests, not by a live transaction.
 - Demo mode state resets when the page reloads.
 
 ## Credits

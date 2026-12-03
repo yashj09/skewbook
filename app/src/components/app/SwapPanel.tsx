@@ -352,7 +352,7 @@ export function SwapPanel({ pool }: { pool: PoolView }) {
                 <DetailRow label="Spread when balanced">
                   {formatPct(pool.lean.restingSpreadBps / 100)} each side
                 </DetailRow>
-                <DetailRow label="Price source">{testnet ? "Pyth, refreshed with each swap" : "Pyth (fixed in Demo)"}</DetailRow>
+                <DetailRow label="Price source">{testnet ? "Pyth, or the hook\u2019s fallback when stale" : "Pyth (fixed in Demo)"}</DetailRow>
               </dl>
               <Advanced
                 rows={[
